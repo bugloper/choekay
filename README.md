@@ -18,6 +18,7 @@ Download the file for your system from the [latest release](https://github.com/b
 |---|---|
 | Windows 10/11 (64-bit Intel/AMD) | `Choekay-<version>-windows-x64-setup.exe` |
 | Windows 11 on ARM | `Choekay-<version>-windows-arm64-setup.exe` |
+| Windows, either of the above | `Choekay-<version>-windows-setup.exe` (both architectures, larger) |
 | macOS, Apple silicon | `Choekay-<version>-mac-arm64.dmg` |
 | macOS, Intel | `Choekay-<version>-mac-x64.dmg` |
 | Linux (Debian/Ubuntu) | `Choekay-<version>-linux-amd64.deb` |

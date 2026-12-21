@@ -6,7 +6,7 @@ The app includes its fonts (Jomolhari, Noto Serif Tibetan, Gentium Plus). You do
 
 ## Windows 10 and 11
 
-1. Download `Choekay-<version>-windows-x64-setup.exe`. On a Windows-on-ARM laptop (Snapdragon), take the `arm64` one.
+1. Download `Choekay-<version>-windows-x64-setup.exe`. On a Windows-on-ARM laptop (Snapdragon), take the `arm64` one. Not sure which you have? `Choekay-<version>-windows-setup.exe` contains both and installs the right one; it is twice the size.
 2. Run it. The build is not code-signed yet, so Microsoft Defender SmartScreen may say **"Windows protected your PC"**. Click **More info → Run anyway**.
 3. Choose to install for your user only (no administrator rights needed) and the folder. The installer adds Start-menu and desktop shortcuts and associates `.choekay` files with Choekay.
 
