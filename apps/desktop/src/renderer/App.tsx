@@ -5,7 +5,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { emptyDocument, PAGE_SIZES, type ChoekayDocument, type FontRef } from "@choekay/format";
 import { count, type NormalizationChange } from "@choekay/text";
 import { blockCss, fontFaceCss, fontRules, mmToPx, pageGeometry, renderDocumentHtml, type FontSource, type PaginationResult } from "@choekay/render";
-import type { BundledFont, PdfOutcome } from "../shared/api";
+import type { BundledFont, PdfOutcome, UpdateState } from "../shared/api";
 import { BlockAttributes, Colophon, Mantra, PageBreak, Verse, VerseLine } from "./editor/extensions";
 import { TibetanJustify } from "./editor/justify-plugin";
 import { applyLayout, LayoutRunner, Pagination } from "./editor/pagination";
@@ -54,6 +54,8 @@ export function App() {
   const [recoverable, setRecoverable] = useState<{ id: string; title: string; modified: string }[]>([]);
   const docRef = useRef(doc);
   docRef.current = doc;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   useEffect(() => {
     api.fonts().then(setFonts);
@@ -157,6 +159,7 @@ export function App() {
         setDirty(false);
         setStatus(`Saved ${p}`);
       }
+      return p !== null;
     },
     preview: async () => {
       setBusy(true);
@@ -245,6 +248,8 @@ export function App() {
           <button className="primary" onClick={actions.exportPdf} disabled={busy} title="Export PDF (⌘E)">Export PDF</button>
         </div>
       </header>
+
+      <UpdateBanner saveFirst={async () => !dirtyRef.current || await actionsRef.current.save()} />
 
       {recoverable.length > 0 && mode === "write" && (
         <div className="banner">
@@ -507,4 +512,34 @@ function ChecksPanel({ editor }: { editor: Editor }) {
 function Counts({ editor }: { editor: Editor }) {
   const c = useEditorState({ editor, selector: ({ editor: e }) => count(e.state.doc.textBetween(0, e.state.doc.content.size, "\n")) });
   return <span>{c.syllables} syllables · {c.latinWords} words · {c.clusters} characters</span>;
+}
+
+/** "A new version is available" — shown after the startup check or Help ▸ Check for Updates. */
+function UpdateBanner({ saveFirst }: { saveFirst: () => Promise<boolean> }) {
+  const [u, setU] = useState<UpdateState | null>(null);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    api.updateState().then(setU);
+    api.onUpdate((s) => { setU(s); setHidden(false); });
+  }, []);
+  if (!u || hidden || u.kind === "idle") return null;
+  const dismiss = <button className="ghost" onClick={() => setHidden(true)}>Later</button>;
+  return (
+    <div className="banner update-banner" role="status">
+      {u.kind === "checking" && <>Checking for updates…</>}
+      {u.kind === "latest" && <>Choekay {u.current} is the latest version. <button className="ghost" onClick={() => setHidden(true)}>OK</button></>}
+      {u.kind === "available" && <>
+        <strong>Choekay {u.version} is available</strong> (you have {u.current}).
+        <button className="primary" onClick={() => api.downloadUpdate()}>{u.canInstall ? "Download update" : "Download from GitHub"}</button>
+        {dismiss}
+      </>}
+      {u.kind === "downloading" && <>Downloading Choekay {u.version}… {u.percent}%</>}
+      {u.kind === "ready" && <>
+        <strong>Choekay {u.version} is ready to install.</strong> Choekay will close, update and open again.
+        <button className="primary" onClick={async () => { if (await saveFirst()) api.installUpdate(); }}>Restart and update</button>
+        <button className="ghost" onClick={() => setHidden(true)}>When I quit</button>
+      </>}
+      {u.kind === "error" && <>Update failed: {u.message} {dismiss}</>}
+    </div>
+  );
 }

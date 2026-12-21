@@ -49,7 +49,14 @@ Choekay uses your operating system's keyboard:
 
 ## Updating
 
-Install the new version over the old one. Your documents are separate files and are not touched. Crash-recovery copies live in the app's data folder:
+From version 0.1.2, Choekay checks GitHub for a newer release a few seconds after it starts. You can also check by hand: **Help ▸ Check for Updates…** on Windows and Linux, **Choekay ▸ Check for Updates…** on macOS. If there is one, a bar appears at the top of the window:
+
+- **Windows and Linux (AppImage, deb):** click **Download update**. When it finishes, click **Restart and update**. If the document has unsaved changes, Choekay asks you to save it first. Choose **When I quit** instead and the update installs the next time you close Choekay. The deb update asks for your password.
+- **macOS:** click **Download from GitHub** and install the new `.dmg` as described above. Choekay is not signed with an Apple developer certificate, and macOS refuses to let an unsigned app replace itself.
+
+Versions 0.1.0 and 0.1.1 cannot update themselves: install 0.1.2 by hand once.
+
+To update by hand, install the new version over the old one. Your documents are separate files and are not touched. Crash-recovery copies live in the app's data folder:
 - Windows: `%APPDATA%\Choekay\autosave`
 - macOS: `~/Library/Application Support/Choekay/autosave`
 - Linux: `~/.config/Choekay/autosave`

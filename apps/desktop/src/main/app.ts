@@ -1,3 +1,4 @@
+import { checkForUpdatesFromMenu, setupUpdates } from "./updates";
 import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from "electron";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -159,7 +160,21 @@ function registerIpc() {
 function buildMenu(win: BrowserWindow) {
   const send = (action: string) => () => win.webContents.send("menu", action);
   const template: MenuItemConstructorOptions[] = [
-    ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+    ...(process.platform === "darwin" ? [{
+      label: app.name,
+      submenu: [
+        { role: "about" as const },
+        { label: "Check for Updates…", click: checkForUpdatesFromMenu },
+        { type: "separator" as const },
+        { role: "services" as const },
+        { type: "separator" as const },
+        { role: "hide" as const },
+        { role: "hideOthers" as const },
+        { role: "unhide" as const },
+        { type: "separator" as const },
+        { role: "quit" as const },
+      ],
+    }] : []),
     {
       label: "File",
       submenu: [
@@ -175,6 +190,7 @@ function buildMenu(win: BrowserWindow) {
     { role: "editMenu" },
     { role: "viewMenu" },
     { role: "windowMenu" },
+    ...(process.platform === "darwin" ? [] : [{ role: "help" as const, submenu: [{ label: "Check for Updates…", click: checkForUpdatesFromMenu }] }]),
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -223,6 +239,7 @@ export async function startApp() {
     },
   });
   buildMenu(win);
+  setupUpdates(win);
   if (process.argv.includes("--log-console")) {
     win.webContents.on("console-message", (e) => process.stdout.write(`[renderer:${e.level}] ${e.message}\n`));
   }

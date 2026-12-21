@@ -50,7 +50,9 @@ const config = {
   directories: { output, buildResources: join(root, "build") },
   artifactName: "Choekay-${version}-${os}-${arch}.${ext}",
   fileAssociations: [{ ext: "choekay", name: "Choekay document", description: "Choekay document", role: "Editor", mimeType: "application/vnd.choekay+zip" }],
-  publish: null,
+  // Writes app-update.yml into the app and latest*.yml beside the installers;
+  // the release workflow uploads them, and the app's updater reads them.
+  publish: { provider: "github", owner: "bugloper", repo: "choekay", releaseType: "prerelease" },
   mac: {
     category: "public.app-category.productivity",
     target: [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }],

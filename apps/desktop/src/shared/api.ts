@@ -50,6 +50,13 @@ export interface OpenResult {
   document: ChoekayDocument;
 }
 
+export type UpdateState =
+  | { kind: "idle" | "checking" | "latest"; current: string }
+  | { kind: "available"; current: string; version: string; canInstall: boolean }
+  | { kind: "downloading"; current: string; version: string; percent: number }
+  | { kind: "ready"; current: string; version: string }
+  | { kind: "error"; current: string; message: string };
+
 export interface ChoekayApi {
   fonts(): Promise<BundledFont[]>;
   open(): Promise<OpenResult | null>;
@@ -63,4 +70,11 @@ export interface ChoekayApi {
   exportPdf(html: string, suggestedName: string): Promise<PdfOutcome | null>;
   checkFontFile(): Promise<FontCheckReport | null>;
   onMenu(cb: (action: string) => void): void;
+  updateState(): Promise<UpdateState>;
+  onUpdate(cb: (s: UpdateState) => void): void;
+  checkForUpdates(): Promise<void>;
+  /** Windows/Linux: download in the background. macOS: open the release page. */
+  downloadUpdate(): Promise<void>;
+  /** Quit, install the downloaded update and start again. */
+  installUpdate(): Promise<void>;
 }

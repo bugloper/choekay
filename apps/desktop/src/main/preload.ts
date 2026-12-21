@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ChoekayApi } from "../shared/api";
+import type { ChoekayApi, UpdateState } from "../shared/api";
 
 const api: ChoekayApi = {
   fonts: () => ipcRenderer.invoke("fonts:list"),
@@ -18,5 +18,12 @@ const api: ChoekayApi = {
   onMenu: (cb) => {
     ipcRenderer.on("menu", (_e, action: string) => cb(action));
   },
+  updateState: () => ipcRenderer.invoke("update:state"),
+  onUpdate: (cb) => {
+    ipcRenderer.on("update", (_e, s: UpdateState) => cb(s));
+  },
+  checkForUpdates: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
 };
 contextBridge.exposeInMainWorld("choekay", api);

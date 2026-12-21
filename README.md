@@ -54,7 +54,7 @@ App flags for development: `--open file.choekay`, `--devtools`, `--log-console`,
 
 ### Releasing
 
-Push a tag `vX.Y.Z` with release notes in `docs/release-notes/vX.Y.Z.md`. GitHub Actions builds and smoke-tests the app on Windows, macOS and Linux, then publishes the installers and `SHA256SUMS.txt` as a release.
+Push a tag `vX.Y.Z` with release notes in `docs/release-notes/vX.Y.Z.md`. GitHub Actions builds and smoke-tests the app on Windows, macOS and Linux, then publishes the installers, `SHA256SUMS.txt` and the update feed (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`, `*.blockmap`) as a release. Installed copies find the new release through that feed and offer to update. Bump `version` in `apps/desktop/package.json` to match the tag: the feed and the installer names come from it.
 
 ## Repository
 

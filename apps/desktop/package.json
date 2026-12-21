@@ -1,6 +1,6 @@
 {
   "name": "@choekay/desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "main": "dist/main/main.cjs",
@@ -12,15 +12,16 @@
   "dependencies": {
     "@choekay/fonts": "workspace:*",
     "@choekay/format": "workspace:*",
+    "@choekay/render": "workspace:*",
     "@choekay/text": "workspace:*",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-text-align": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
+    "electron-updater": "^6.8.11",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "@choekay/render": "workspace:*"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "electron": "^45.8.2",
