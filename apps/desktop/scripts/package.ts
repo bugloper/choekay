@@ -33,6 +33,9 @@ await Bun.write(join(stage, "package.json"), JSON.stringify({
   description: "Dzongkha and Tibetan document and pecha publishing",
   author: "Choekay contributors",
   license: "MIT",
+  homepage: "https://github.com/bugloper/choekay",
+  repository: "github:bugloper/choekay",
+  desktopName: "choekay.desktop",
   main: "dist/main/main.cjs",
 }, null, 2));
 
@@ -68,11 +71,13 @@ const config = {
   linux: {
     target: [{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }],
     category: "Office",
+    syncDesktopName: true,
     maintainer: "Choekay contributors",
   },
 };
 await Bun.write(join(stage, "electron-builder.json"), JSON.stringify(config, null, 2));
 
 const dirOnly = Bun.argv.includes("--dir");
-await $`bun x electron-builder --projectDir ${stage} ${dirOnly ? ["--dir"] : []}`.cwd(root);
+// The release workflow publishes; never let electron-builder publish on a tag.
+await $`bun x electron-builder --projectDir ${stage} --publish never ${dirOnly ? ["--dir"] : []}`.cwd(root);
 console.log(`packaged into ${output}`);
