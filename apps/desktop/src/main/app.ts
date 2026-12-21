@@ -181,7 +181,7 @@ function buildMenu(win: BrowserWindow) {
 
 /** A .choekay path among command-line arguments (Windows/Linux file association, "Open with"). */
 function fileArg(argv: string[]): string | undefined {
-  const skip = new Set(["--open", "--screenshot", "--tab", "--wait", "--scroll"]);
+  const skip = new Set(["--open", "--screenshot", "--tab", "--wait", "--scroll", "--keys"]);
   for (let i = argv.length - 1; i >= 1; i--) {
     const a = argv[i]!;
     if (a.toLowerCase().endsWith(".choekay") && !skip.has(argv[i - 1] ?? "")) return resolve(a);
@@ -243,8 +243,18 @@ export async function startApp() {
     win.show();
     win.focus();
     const tab = arg("--tab");
-    if (tab) await win.webContents.executeJavaScript(`[...document.querySelectorAll('[role=tab]')].find(b => b.textContent.toLowerCase().includes(${JSON.stringify(tab)}))?.click()`);
+    // Wait for React to render the tabs before clicking one.
+    if (tab) await win.webContents.executeJavaScript(`new Promise((done) => { const t = setInterval(() => {
+      const b = [...document.querySelectorAll('[role=tab]')].find((x) => x.textContent.toLowerCase().includes(${JSON.stringify(tab)}));
+      if (b) { clearInterval(t); setTimeout(() => { b.click(); done(); }, 300); } }, 50); })`);
     await new Promise((r) => setTimeout(r, Number(arg("--wait") ?? 2500)));
+    // Development aid: type into the editor as a user would (real key events).
+    const typeText = arg("--keys");
+    if (typeText) {
+      await win.webContents.executeJavaScript(`document.querySelector('.ProseMirror')?.focus()`);
+      for (const ch of typeText) win.webContents.sendInputEvent({ type: "char", keyCode: ch });
+      await new Promise((r) => setTimeout(r, 1500));
+    }
     const scroll = arg("--scroll");
     if (scroll) {
       const info = await win.webContents.executeJavaScript(`(() => { const c = document.querySelector('.canvas'); c.scrollTop = ${Number(scroll)}; return { top: c.scrollTop, h: c.scrollHeight, ch: c.clientHeight, gaps: document.querySelectorAll('.page-gap').length }; })()`);

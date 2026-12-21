@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { defaultPechaLayout, type ChoekayDocument, type FontRef, type PechaLayout } from "@choekay/format";
+import { defaultPechaLayout, plainText, type ChoekayDocument, type FontRef, type PechaLayout } from "@choekay/format";
 import { NUMBER_WORDS_VERIFIED } from "@choekay/text";
 import { justifyTibetan, layoutPecha, pechaRuntimeConfig, renderPechaHtml, type FontSource, type PechaLayoutResult } from "@choekay/render";
 
@@ -20,9 +20,11 @@ type Props = {
   busy: boolean;
   onPreviewPdf: (html: string) => void;
   onExportPdf: (html: string, name: string) => void;
+  /** Switch to the Write tab: the pecha preview is not editable. */
+  onEditText: () => void;
 };
 
-export function PechaStudio({ doc, snapshot, resolveFont, setPecha, busy, onPreviewPdf, onExportPdf }: Props) {
+export function PechaStudio({ doc, snapshot, resolveFont, setPecha, busy, onPreviewPdf, onExportPdf, onEditText }: Props) {
   const p = doc.pecha;
   if (!p) {
     return (
@@ -47,8 +49,9 @@ export function PechaStudio({ doc, snapshot, resolveFont, setPecha, busy, onPrev
         <h3>Layout</h3>
         <button className="ghost danger" onClick={() => { if (confirm("Remove the pecha layout? The text is not affected.")) setPecha(undefined); }}>Remove pecha layout</button>
       </aside>
-      <PechaPreview doc={doc} snapshot={snapshot} layout={p} resolveFont={resolveFont}
+      <PechaPreview doc={doc} snapshot={snapshot} layout={p} resolveFont={resolveFont} onEditText={onEditText}
         actions={<>
+          <button onClick={onEditText} title="The preview is not editable: type the text in Write">Edit text in Write</button>
           <button onClick={() => onPreviewPdf(html(true))} disabled={busy}>Print preview</button>
           <button className="primary" onClick={() => onExportPdf(html(true), `${doc.metadata.title} pecha`)} disabled={busy}>Export pecha PDF</button>
         </>} />
@@ -153,9 +156,10 @@ function PechaSettings({ p, set }: { p: PechaLayout; set: (f: (l: PechaLayout) =
 }
 
 /** Live preview: the same layout code as the PDF, run in an iframe at full size and scaled down. */
-function PechaPreview({ doc, snapshot, layout, resolveFont, actions }: {
-  doc: ChoekayDocument; snapshot: () => ChoekayDocument; layout: PechaLayout; resolveFont: (ref: FontRef) => FontSource[]; actions: React.ReactNode;
+function PechaPreview({ doc, snapshot, layout, resolveFont, actions, onEditText }: {
+  doc: ChoekayDocument; snapshot: () => ChoekayDocument; layout: PechaLayout; resolveFont: (ref: FontRef) => FontSource[]; actions: React.ReactNode; onEditText: () => void;
 }) {
+  const [empty, setEmpty] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<PechaLayoutResult | null>(null);
@@ -177,6 +181,7 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions }: {
       const f = frame.current;
       if (!f) return;
       const d = snapshot();
+      setEmpty(plainText(d).trim() === "");
       const url = URL.createObjectURL(new Blob([renderPechaHtml(d, layout, { resolveFont, scripts: false })], { type: "text/html" }));
       f.onload = async () => {
         URL.revokeObjectURL(url);
@@ -185,6 +190,7 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions }: {
           await Promise.all(Array.from(fd.fonts, (x) => x.load()));
           const r = layoutPecha(fd.body, pechaRuntimeConfig(d, layout));
           justifyTibetan(fd);
+          fd.addEventListener("dblclick", onEditText);
           setResult(r);
           setHeight(fd.documentElement.scrollHeight);
           setError(null);
@@ -195,7 +201,7 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions }: {
       f.src = url;
     }, 250);
     return () => clearTimeout(t);
-  }, [doc, layout, resolveFont, snapshot]);
+  }, [doc, layout, resolveFont, snapshot, onEditText]);
 
   return (
     <div className="pecha-preview" ref={wrap}>
@@ -206,7 +212,14 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions }: {
         <span className="spacer" />
         {actions}
       </div>
-      <div style={{ width: leafPx * scale, height: height * scale, margin: "0 auto" }}>
+      {empty && (
+        <div className="pecha-notice">
+          <span>This document has no text yet. Type it in <strong>Write</strong>: the pecha lays out the same text as leaves.</span>
+          <button className="primary" onClick={onEditText}>Go to Write</button>
+        </div>
+      )}
+      <div style={{ width: leafPx * scale, height: height * scale, margin: "0 auto" }} onDoubleClick={onEditText}
+        title="Preview (not editable). Double-click to edit the text in Write.">
         <iframe ref={frame} title="Pecha preview" className="pecha-frame"
           style={{ width: leafPx + 4, height, transform: `scale(${scale})` }} />
       </div>

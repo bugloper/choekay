@@ -217,6 +217,11 @@ export function App() {
   }, [fonts, doc]);
   useStyleSheet(editorCss);
 
+  const editText = useCallback(() => {
+    setMode("write");
+    setTimeout(() => editor?.commands.focus("end"), 0);
+  }, [editor]);
+
   const update = (f: (d: ChoekayDocument) => ChoekayDocument) => {
     setDoc((d) => f(structuredClone(d)));
     setDirty(true);
@@ -258,7 +263,7 @@ export function App() {
       ) : mode === "pecha" ? (
         <PechaStudio doc={doc} snapshot={snapshot} resolveFont={resolveFont} busy={busy}
           setPecha={(pe) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; })}
-          onPreviewPdf={actions.previewHtml} onExportPdf={actions.exportHtml} />
+          onPreviewPdf={actions.previewHtml} onExportPdf={actions.exportHtml} onEditText={editText} />
       ) : (
         <>
           {editor && <Toolbar editor={editor} />}
