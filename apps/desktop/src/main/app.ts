@@ -197,7 +197,7 @@ function buildMenu(win: BrowserWindow) {
 
 /** A .choekay path among command-line arguments (Windows/Linux file association, "Open with"). */
 function fileArg(argv: string[]): string | undefined {
-  const skip = new Set(["--open", "--screenshot", "--tab", "--wait", "--scroll", "--keys"]);
+  const skip = new Set(["--open", "--screenshot", "--tab", "--wait", "--scroll", "--keys", "--click"]);
   for (let i = argv.length - 1; i >= 1; i--) {
     const a = argv[i]!;
     if (a.toLowerCase().endsWith(".choekay") && !skip.has(argv[i - 1] ?? "")) return resolve(a);
@@ -266,10 +266,29 @@ export async function startApp() {
       if (b) { clearInterval(t); setTimeout(() => { b.click(); done(); }, 300); } }, 50); })`);
     await new Promise((r) => setTimeout(r, Number(arg("--wait") ?? 2500)));
     // Development aid: type into the editor as a user would (real key events).
+    const click = arg("--click");
+    if (click) {
+      const [x, y] = click.split(",").map(Number) as [number, number];
+      win.webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
+      win.webContents.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
+      await new Promise((r) => setTimeout(r, 300));
+    }
     const typeText = arg("--keys");
     if (typeText) {
-      await win.webContents.executeJavaScript(`document.querySelector('.ProseMirror')?.focus()`);
-      for (const ch of typeText) win.webContents.sendInputEvent({ type: "char", keyCode: ch });
+      if (!click) await win.webContents.executeJavaScript(`document.querySelector('.ProseMirror')?.focus()`);
+      // Characters are typed; {Backspace}, {Enter}, {Cmd+Z} etc. are key presses.
+      for (const part of typeText.split(/(\{[^}]+\})/)) {
+        const key = /^\{(.+)\}$/.exec(part)?.[1];
+        if (key) {
+          const names = key.split("+");
+          const keyCode = names.pop()!;
+          const modifiers = names.map((m) => (m === "Cmd" ? "meta" : m.toLowerCase())) as ("meta" | "shift" | "control" | "alt")[];
+          win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+          if (keyCode.length === 1 && !modifiers.length) win.webContents.sendInputEvent({ type: "char", keyCode });
+          win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+          await new Promise((r) => setTimeout(r, 400));
+        } else for (const ch of part) win.webContents.sendInputEvent({ type: "char", keyCode: ch });
+      }
       await new Promise((r) => setTimeout(r, 1500));
     }
     const scroll = arg("--scroll");

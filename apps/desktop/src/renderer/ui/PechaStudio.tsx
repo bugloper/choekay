@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultPechaLayout, plainText, type ChoekayDocument, type FontRef, type PechaLayout } from "@choekay/format";
 import { NUMBER_WORDS_VERIFIED } from "@choekay/text";
-import { justifyTibetan, layoutPecha, pechaRuntimeConfig, renderPechaHtml, type FontSource, type PechaLayoutResult } from "@choekay/render";
+import { justifyTibetan, layoutPecha, pechaFlowHtml, pechaRuntimeConfig, renderPechaHtml, type FontSource, type PechaLayoutResult } from "@choekay/render";
+import type { Editor } from "@tiptap/core";
+import { applyFlowEdit, flowDiff, flowText, pechaSegments } from "../editor/pecha-edit";
 
 const MM_PER_PT = 25.4 / 72;
 /** Leaf sizes offered as starting points; nothing here claims a tradition's standard. */
@@ -20,11 +22,13 @@ type Props = {
   busy: boolean;
   onPreviewPdf: (html: string) => void;
   onExportPdf: (html: string, name: string) => void;
-  /** Switch to the Write tab: the pecha preview is not editable. */
+  /** The Write editor: pecha edits go into its document. */
+  editor: Editor | null;
+  /** Switch to the Write tab (headings, verses, formatting). */
   onEditText: () => void;
 };
 
-export function PechaStudio({ doc, snapshot, resolveFont, setPecha, busy, onPreviewPdf, onExportPdf, onEditText }: Props) {
+export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, busy, onPreviewPdf, onExportPdf, onEditText }: Props) {
   const p = doc.pecha;
   if (!p) {
     return (
@@ -49,9 +53,9 @@ export function PechaStudio({ doc, snapshot, resolveFont, setPecha, busy, onPrev
         <h3>Layout</h3>
         <button className="ghost danger" onClick={() => { if (confirm("Remove the pecha layout? The text is not affected.")) setPecha(undefined); }}>Remove pecha layout</button>
       </aside>
-      <PechaPreview doc={doc} snapshot={snapshot} layout={p} resolveFont={resolveFont} onEditText={onEditText}
+      <PechaPreview doc={doc} editor={editor} snapshot={snapshot} layout={p} resolveFont={resolveFont}
         actions={<>
-          <button onClick={onEditText} title="The preview is not editable: type the text in Write">Edit text in Write</button>
+          <button onClick={onEditText} title="Headings, verses and formatting are edited in Write">Open in Write</button>
           <button onClick={() => onPreviewPdf(html(true))} disabled={busy}>Print preview</button>
           <button className="primary" onClick={() => onExportPdf(html(true), `${doc.metadata.title} pecha`)} disabled={busy}>Export pecha PDF</button>
         </>} />
@@ -155,18 +159,33 @@ function PechaSettings({ p, set }: { p: PechaLayout; set: (f: (l: PechaLayout) =
   );
 }
 
-/** Live preview: the same layout code as the PDF, run in an iframe at full size and scaled down. */
-function PechaPreview({ doc, snapshot, layout, resolveFont, actions, onEditText }: {
-  doc: ChoekayDocument; snapshot: () => ChoekayDocument; layout: PechaLayout; resolveFont: (ref: FontRef) => FontSource[]; actions: React.ReactNode; onEditText: () => void;
+/** Edit-only styles for the preview frame (the printed PDF does not get these). */
+const EDIT_CSS = `
+#pecha-sides[contenteditable] { outline: none; }
+#pecha-sides[contenteditable] .text-box { cursor: text; }
+#pecha-sides .text { min-height: 1lh; }
+#pecha-sides .box, #pecha-sides .side.title { cursor: default; user-select: none; }
+.text-box:focus-within { background: rgb(255 250 235 / 0.6); }`;
+
+/**
+ * Live preview and editor: the same layout code as the PDF, run in an iframe
+ * at full size and scaled down. The sides are editable; each edit goes into
+ * the editor document (see pecha-edit.ts) and the text is laid out again.
+ */
+function PechaPreview({ doc, editor, snapshot, layout, resolveFont, actions }: {
+  doc: ChoekayDocument; editor: Editor | null; snapshot: () => ChoekayDocument; layout: PechaLayout; resolveFont: (ref: FontRef) => FontSource[]; actions: React.ReactNode;
 }) {
   const [empty, setEmpty] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<PechaLayoutResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editBlocked, setEditBlocked] = useState(false);
   const [scale, setScale] = useState(1);
   const [height, setHeight] = useState(0);
   const leafPx = (layout.leaf.widthMm / 25.4) * 96;
+  const live = useRef({ snapshot, layout, editor });
+  live.current = { snapshot, layout, editor };
 
   useEffect(() => {
     const el = wrap.current;
@@ -177,22 +196,23 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions, onEditText 
   }, [leafPx]);
 
   useEffect(() => {
+    let disposed = false;
     const t = setTimeout(() => {
       const f = frame.current;
       if (!f) return;
       const d = snapshot();
-      setEmpty(plainText(d).trim() === "");
       const url = URL.createObjectURL(new Blob([renderPechaHtml(d, layout, { resolveFont, scripts: false })], { type: "text/html" }));
       f.onload = async () => {
         URL.revokeObjectURL(url);
         try {
           const fd = f.contentDocument!;
           await Promise.all(Array.from(fd.fonts, (x) => x.load()));
-          const r = layoutPecha(fd.body, pechaRuntimeConfig(d, layout));
-          justifyTibetan(fd);
-          fd.addEventListener("dblclick", onEditText);
-          setResult(r);
-          setHeight(fd.documentElement.scrollHeight);
+          if (disposed) return;
+          const style = fd.createElement("style");
+          style.textContent = EDIT_CSS;
+          fd.head.appendChild(style);
+          attachEditing(fd);
+          relayout(fd, d, null);
           setError(null);
         } catch (e) {
           setError(e instanceof Error ? e.message : String(e));
@@ -200,8 +220,181 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions, onEditText 
       };
       f.src = url;
     }, 250);
-    return () => clearTimeout(t);
-  }, [doc, layout, resolveFont, snapshot, onEditText]);
+    return () => { disposed = true; clearTimeout(t); };
+  }, [doc, layout, resolveFont, snapshot]);
+
+  /** The editable text containers, in reading order (title side excluded). */
+  const textBoxes = (fd: Document) => Array.from(fd.querySelectorAll<HTMLElement>("#pecha-sides .side:not(.title) .text-box"));
+  const domText = (fd: Document) => textBoxes(fd).map((b) => b.textContent ?? "").join("");
+
+  /** Flow offset of a DOM point. */
+  function flowOffset(fd: Document, node: Node, offset: number): number {
+    let acc = 0;
+    const r = fd.createRange();
+    for (const b of textBoxes(fd)) {
+      r.selectNodeContents(b);
+      const cmp = r.comparePoint(node, offset);
+      if (cmp < 0) return acc;
+      if (cmp === 0) {
+        r.setEnd(node, offset);
+        return acc + r.toString().length;
+      }
+      acc += b.textContent?.length ?? 0;
+    }
+    return acc;
+  }
+
+  function caretOffset(fd: Document): number | null {
+    const sel = fd.getSelection();
+    if (!sel || sel.rangeCount === 0 || !fd.getElementById("pecha-sides")?.contains(sel.focusNode)) return null;
+    return flowOffset(fd, sel.focusNode!, sel.focusOffset);
+  }
+
+  function selectionRange(fd: Document): { from: number; to: number } | null {
+    const sel = fd.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    const r = sel.getRangeAt(0);
+    return { from: flowOffset(fd, r.startContainer, r.startOffset), to: flowOffset(fd, r.endContainer, r.endOffset) };
+  }
+
+  function placeCaret(fd: Document, o: number) {
+    let acc = 0;
+    for (const b of textBoxes(fd)) {
+      const len = b.textContent?.length ?? 0;
+      if (o <= acc + len) {
+        const walker = fd.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        let left = o - acc;
+        for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
+          if (left <= t.data.length) {
+            fd.getSelection()!.collapse(t, left);
+            return;
+          }
+          left -= t.data.length;
+        }
+        fd.getSelection()!.collapse(b.querySelector(".text") ?? b, 0);
+        return;
+      }
+      acc += len;
+    }
+  }
+
+  /** Lay the current text out again in place (no reload), keeping the caret at a flow offset. */
+  function relayout(fd: Document, d: ChoekayDocument, caret: number | null) {
+    const { layout: l, editor: ed } = live.current;
+    fd.getElementById("pecha-flow")!.innerHTML = pechaFlowHtml(d);
+    const r = layoutPecha(fd.body, pechaRuntimeConfig(d, l));
+    justifyTibetan(fd);
+    const sides = fd.getElementById("pecha-sides")!;
+    for (const el of Array.from(sides.querySelectorAll<HTMLElement>(".box, .side.title"))) el.contentEditable = "false";
+    // Editing needs the editor text and the laid-out text to match character for character.
+    const ok = !!ed && domText(fd) === flowText(pechaSegments(ed.state.doc));
+    sides.contentEditable = ok ? "true" : "false";
+    sides.spellcheck = false;
+    setEditBlocked(!ok);
+    if (ok && caret !== null) placeCaret(fd, caret);
+    setResult(r);
+    setEmpty(plainText(d).trim() === "");
+    setHeight(fd.documentElement.scrollHeight);
+  }
+
+  function attachEditing(fd: Document) {
+    let composing = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!composing) relayout(fd, live.current.snapshot(), caretOffset(fd)); }, 300);
+    };
+    const now = (caret: number | null) => {
+      clearTimeout(timer);
+      relayout(fd, live.current.snapshot(), caret);
+    };
+    /** Apply a flow replacement to the editor document and lay out at once. */
+    const edit = (from: number, to: number, text: string) => {
+      const ed = live.current.editor;
+      if (!ed) return;
+      applyFlowEdit(ed, from, to, text);
+      now(from + text.length);
+    };
+    const history = (undo: boolean) => {
+      const ed = live.current.editor;
+      if (!ed) return;
+      const before = flowText(pechaSegments(ed.state.doc));
+      if (undo) ed.commands.undo();
+      else ed.commands.redo();
+      const after = flowText(pechaSegments(ed.state.doc));
+      const ch = flowDiff(before, after, 0);
+      now(ch ? ch.from + ch.text.length : caretOffset(fd));
+    };
+
+    fd.addEventListener("beforeinput", (e) => {
+      const t = e.inputType;
+      if (t === "historyUndo" || t === "historyRedo") {
+        e.preventDefault();
+        history(t === "historyUndo");
+        return;
+      }
+      // A pecha is continuous text: no paragraphs, no formatting, no drag and drop.
+      if (t === "insertParagraph" || t === "insertLineBreak" || t.startsWith("format") || t === "insertFromDrop" || t === "deleteByDrag") {
+        e.preventDefault();
+        return;
+      }
+      if (t === "insertFromPaste") {
+        e.preventDefault();
+        const sel = selectionRange(fd);
+        const text = (e.dataTransfer?.getData("text/plain") ?? "").replace(/\s*[\r\n]+\s*/g, " ");
+        if (sel && text) edit(sel.from, sel.to, text);
+        return;
+      }
+      if (composing || t === "insertCompositionText") return;
+      // Edits within one side: let the browser do them (fast), then read them back on "input".
+      // Edits across sides (selection spanning sides, deleting across a side boundary): do them here.
+      const r = e.getTargetRanges()[0];
+      const box = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest(".text-box");
+      if (r && box(r.startContainer) && box(r.startContainer) === box(r.endContainer)) return;
+      e.preventDefault();
+      const range = r ? { from: flowOffset(fd, r.startContainer, r.startOffset), to: flowOffset(fd, r.endContainer, r.endOffset) } : selectionRange(fd);
+      if (!range) return;
+      // Deleting at a side boundary: Chromium reports only the gap between the
+      // sides (the non-editable boxes), so delete the character beyond it.
+      if (range.from === range.to && t.startsWith("delete")) {
+        const text = flowText(pechaSegments(live.current.editor!.state.doc));
+        if (t.endsWith("Backward")) range.from = Math.max(0, range.from - (/[\uDC00-\uDFFF]/.test(text[range.from - 1] ?? "") ? 2 : 1));
+        else range.to = Math.min(text.length, range.to + (/[\uD800-\uDBFF]/.test(text[range.to] ?? "") ? 2 : 1));
+        if (range.from === range.to) return;
+      }
+      edit(range.from, range.to, t.startsWith("insert") ? (e.data ?? "") : "");
+    });
+
+    /** Read a native edit back from the page into the editor document. */
+    const sync = () => {
+      const ed = live.current.editor;
+      if (!ed) return;
+      const before = flowText(pechaSegments(ed.state.doc));
+      const after = domText(fd);
+      const caret = caretOffset(fd) ?? after.length;
+      const ch = flowDiff(before, after, caret);
+      if (!ch) {
+        now(caret); // typed outside the text (e.g. into a margin): restore the layout
+        return;
+      }
+      applyFlowEdit(ed, ch.from, ch.to, ch.text);
+      // If the editor's text no longer matches the page (e.g. the typed sequence
+      // has another canonical form), show the editor's text right away.
+      if (flowText(pechaSegments(ed.state.doc)) !== after) now(ch.from + ch.text.length);
+      else later();
+    };
+    fd.addEventListener("input", (e) => { if (!(e as InputEvent).isComposing && !composing) sync(); });
+    fd.addEventListener("compositionstart", () => { composing = true; });
+    fd.addEventListener("compositionend", () => { composing = false; sync(); });
+    fd.addEventListener("keydown", (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" || k === "y") {
+        e.preventDefault();
+        history(k === "z" && !e.shiftKey);
+      }
+    });
+  }
 
   return (
     <div className="pecha-preview" ref={wrap}>
@@ -209,18 +402,17 @@ function PechaPreview({ doc, snapshot, layout, resolveFont, actions, onEditText 
         <span>{result ? `${result.folios} folio${result.folios === 1 ? "" : "s"} · ${result.pages} sides` : "Laying out…"}</span>
         {error && <span className="warn">Layout failed: {error}</span>}
         {result && result.oversized.length > 0 && <span className="warn">{result.oversized.join("; ")}</span>}
+        {editBlocked && <span className="warn">This text can only be edited in Write (its characters could not be matched to the layout).</span>}
         <span className="spacer" />
         {actions}
       </div>
-      {empty && (
+      {empty && !editBlocked && (
         <div className="pecha-notice">
-          <span>This document has no text yet. Type it in <strong>Write</strong>: the pecha lays out the same text as leaves.</span>
-          <button className="primary" onClick={onEditText}>Go to Write</button>
+          <span>Click inside the frame and type. The text flows on to new sides as it grows.</span>
         </div>
       )}
-      <div style={{ width: leafPx * scale, height: height * scale, margin: "0 auto" }} onDoubleClick={onEditText}
-        title="Preview (not editable). Double-click to edit the text in Write.">
-        <iframe ref={frame} title="Pecha preview" className="pecha-frame"
+      <div style={{ width: leafPx * scale, height: height * scale, margin: "0 auto" }}>
+        <iframe ref={frame} title="Pecha" className="pecha-frame"
           style={{ width: leafPx + 4, height, transform: `scale(${scale})` }} />
       </div>
     </div>

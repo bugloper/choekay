@@ -3,7 +3,7 @@
 A desktop app for writing and publishing Dzongkha, Tibetan and Buddhist texts, on Windows, macOS and Linux.
 
 - **Write**: an editor with paragraphs, headings, verse, mantras, colophons and per-passage language. It shows page breaks exactly where the PDF will break.
-- **Pecha**: lays the same text out as traditional loose leaves (choe poti / དཔེ་ཆ). You set the framed sides, the lines per side, the title side and the margin label with folio numbers, and see a live preview.
+- **Pecha**: lays the same text out as traditional loose leaves (choe poti / དཔེ་ཆ). You set the framed sides, the lines per side, the title side and the margin label with folio numbers. You type and edit directly on the leaves: the text reflows across the sides as you write, and it is the same text as in Write.
 - **PDF export**: every font is embedded, text copies out of the PDF correctly, and a check flags any glyph drawn by an operating-system font instead of a bundled one.
 - **Text check**: finds Unicode sequences that fonts cannot render correctly. It never changes your text by itself.
 - **Open format**: `.choekay` files are a documented, versioned ZIP + JSON format ([spec](docs/format/spec-v1.md)).
@@ -50,7 +50,7 @@ bun run desktop:start     # build and run the app
 | `bun run proof:pdf` | full typography proof (needs poppler: `pdffonts`, `pdftotext`) |
 | `bun run corpus:report` | font × corpus shaping matrix |
 
-App flags for development: `--open file.choekay`, `--devtools`, `--log-console`, `--screenshot out.png [--tab pecha|lab]`.
+App flags for development: `--open file.choekay`, `--devtools`, `--log-console`, `--screenshot out.png [--tab pecha|lab] [--click x,y] [--keys "text{Backspace}{Cmd+Z}"]`.
 
 ### Releasing
 

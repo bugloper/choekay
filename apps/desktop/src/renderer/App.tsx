@@ -106,7 +106,8 @@ export function App() {
     setPath(p);
     setDirty(false);
     setNormalized([]);
-    editor?.commands.setContent(fromChoekay(d), { emitUpdate: false });
+    // Loading is not an edit: keep it out of the undo history, or undo would empty the document.
+    editor?.chain().setMeta("addToHistory", false).setContent(fromChoekay(d), { emitUpdate: false }).run();
   }, [editor]);
   loadRef.current = load;
 
@@ -266,7 +267,7 @@ export function App() {
       {mode === "lab" ? (
         <Lab fonts={fonts} />
       ) : mode === "pecha" ? (
-        <PechaStudio doc={doc} snapshot={snapshot} resolveFont={resolveFont} busy={busy}
+        <PechaStudio doc={doc} editor={editor} snapshot={snapshot} resolveFont={resolveFont} busy={busy}
           setPecha={(pe) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; })}
           onPreviewPdf={actions.previewHtml} onExportPdf={actions.exportHtml} onEditText={editText} />
       ) : (

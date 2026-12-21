@@ -124,7 +124,8 @@ export function layoutPecha(body: HTMLElement, cfg: PechaRuntimeConfig): PechaLa
 
   let first = true;
   const oversized: string[] = [];
-  while (flow.textContent) {
+  // At least one text side, even for an empty document, so there is somewhere to type.
+  while (first || flow.textContent) {
     const { p, lines } = makeSide(first ? "opening" : "body");
     first = false;
     // Fill with enough text for lines + 1 lines, in chunks.
@@ -157,8 +158,9 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export function pechaFlowHtml(doc: ChoekayDocument): string {
   const parts: string[] = [];
   const add = (l: Inline[]) => {
-    const html = renderInlines(l.map((i) => (i.type === "hardBreak" ? { type: "text" as const, text: " " } : i)));
-    if (html.trim()) parts.push(html);
+    const inlines = l.map((i) => (i.type === "hardBreak" ? { type: "text" as const, text: " " } : i));
+    // Same rule as the editor's text mapping (pecha-edit.ts): whitespace-only lines are left out.
+    if (inlines.map((i) => i.text).join("").trim()) parts.push(renderInlines(inlines));
   };
   for (const b of doc.body) {
     if (b.type === "verse") b.lines.forEach(add);
