@@ -62,3 +62,31 @@ Marks: `bold`, `italic`, `underline`, `strike`, `{font: FontRef}`, `{size: pt}`,
 
 ## Planned for v2
 Lists, tables, footnotes/endnotes, images with captions, bookmarks and cross-references, sections with their own page setup, structured front/back matter, and translator's notes.
+
+## Pecha layout (optional `pecha` member)
+
+A document may carry a traditional loose-leaf (pecha, དཔེ་ཆ) layout of the
+same text. It is a second presentation, not a copy: the text is always
+`body`. Readers that do not support pecha layouts must preserve the member
+unchanged when saving.
+
+| Field | Meaning |
+|---|---|
+| `leaf.widthMm`, `leaf.heightMm` | Leaf (side) size. |
+| `frame.style` | `none`, `single` or `double` frame lines. |
+| `frame.offsetsMm.{top,bottom,left,right}` | Leaf edge to frame. |
+| `frame.sideBoxMm` | Width of the left and right boxes on body sides. |
+| `frame.insetMm` | Frame lines to text. |
+| `lineSpacing` | Line height as a multiple of text size. The text size is derived: text-box height ÷ lines ÷ lineSpacing. |
+| `body.lines`, `opening.lines`, `title.lines` | Lines per side type, integers 1–20. |
+| `opening.sideBoxMm` | Side-box width on the opening side (back of folio 1). |
+| `title.enabled`, `title.text` | Title on the front of folio 1; empty text means `metadata.title`. NFC. |
+| `marginLabel.text` | Short title in the left box of front sides. NFC. |
+| `marginLabel.numbering` | `digits` (Tibetan digits), `words` (Tibetan number words — forms not yet verified) or `none`. |
+| `marginLabel.direction` | `bottom-to-top` or `top-to-bottom`. |
+| `print.rotateBackSides` | Rotate back sides 180° for duplex printing. |
+
+Side order: the front of folio 1 (title, if enabled), then the back of
+folio 1 (opening side), then body sides alternating front/back. Text flows
+continuously; block boundaries become a single space. Every side is fully
+justified at tshegs except the final line of the text.

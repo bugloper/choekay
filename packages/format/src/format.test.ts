@@ -85,3 +85,18 @@ describe("container", () => {
     expect(writePackage({ document: d, assets: new Map() }, "test")).rejects.toThrow("unknown block type");
   });
 });
+
+test("pecha layout: validated, round-trips through the container", async () => {
+  const { defaultPechaLayout, emptyDocument, validateDocument, writePackage, readPackage } = await import("./index");
+  const d = emptyDocument("t", "bo");
+  d.pecha = defaultPechaLayout("ཚིག་བདུན།");
+  expect(validateDocument(d)).toEqual([]);
+  const back = await readPackage(await writePackage({ document: d, assets: new Map() }, "test"));
+  expect(back.document.pecha).toEqual(d.pecha);
+  const bad = structuredClone(d);
+  bad.pecha!.body.lines = 0;
+  bad.pecha!.marginLabel.text = "\u0F40\u0F7A\u0F71"; // not NFC
+  const paths = validateDocument(bad).map((e) => e.path);
+  expect(paths).toContain("$.pecha.body.lines");
+  expect(paths).toContain("$.pecha.marginLabel.text");
+});

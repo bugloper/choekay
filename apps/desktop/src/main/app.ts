@@ -215,7 +215,7 @@ export async function startApp() {
     win.show();
     win.focus();
     const tab = arg("--tab");
-    if (tab === "lab") await win.webContents.executeJavaScript(`[...document.querySelectorAll('[role=tab]')].find(b => b.textContent.includes('Lab'))?.click()`);
+    if (tab) await win.webContents.executeJavaScript(`[...document.querySelectorAll('[role=tab]')].find(b => b.textContent.toLowerCase().includes(${JSON.stringify(tab)}))?.click()`);
     await new Promise((r) => setTimeout(r, Number(arg("--wait") ?? 2500)));
     const scroll = arg("--scroll");
     if (scroll) {

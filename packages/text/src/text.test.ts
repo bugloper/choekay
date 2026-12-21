@@ -96,3 +96,15 @@ test("Tibetan digits round-trip", () => {
   expect(toTibetanDigits(2026)).toBe("༢༠༢༦");
   expect(fromTibetanDigits("༡༠༨")).toBe(108);
 });
+
+test("Tibetan number words (unverified forms, pinned)", async () => {
+  const { toTibetanNumberWords } = await import("./numerals");
+  expect(toTibetanNumberWords(1)).toBe("གཅིག");
+  expect(toTibetanNumberWords(15)).toBe("བཅོ་ལྔ");
+  expect(toTibetanNumberWords(20)).toBe("ཉི་ཤུ");
+  expect(toTibetanNumberWords(43)).toBe("ཞེ་གསུམ"); // matches TibetDoc's "Back of Folio 43" margin convention
+  expect(toTibetanNumberWords(100)).toBe("བརྒྱ");
+  expect(toTibetanNumberWords(101)).toBe("བརྒྱ་དང་གཅིག");
+  expect(() => toTibetanNumberWords(0)).toThrow();
+  for (let i = 1; i <= 999; i++) expect(toTibetanNumberWords(i).normalize("NFC")).toBe(toTibetanNumberWords(i));
+});

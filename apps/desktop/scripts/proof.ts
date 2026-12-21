@@ -16,9 +16,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import corpus from "../../../corpus/corpus.json";
 import fontsManifest from "../../../fonts/fonts.json";
-import { plainText, type ChoekayDocument } from "@choekay/format";
+import { defaultPechaLayout, plainText, type ChoekayDocument } from "@choekay/format";
 import { paginationDocument, sampleDocument } from "./sample-doc";
-import { fontFaceCss, fontRules, justifyScript, renderDocumentHtml, type FontSource } from "@choekay/render";
+import { fontFaceCss, fontRules, justifyScript, renderDocumentHtml, renderPechaHtml, type FontSource } from "@choekay/render";
 
 const root = join(import.meta.dir, "..");
 const out = join(root, "out");
@@ -110,7 +110,7 @@ const squash = (s: string, digits: boolean) => {
   return digits ? t.replace(/[\u0F20-\u0F29]/gu, "") : t;
 };
 
-async function renderAndCheck(name: string, html: string, expectedTexts: { id: string; text: string }[], opts: { fullText?: string } = {}) {
+async function renderAndCheck(name: string, html: string, expectedTexts: { id: string; text: string }[], opts: { fullText?: string; strip?: string[] } = {}) {
   const htmlPath = join(out, `${name}.html`);
   const pdfPath = join(out, `${name}.pdf`);
   await writeFile(htmlPath, html);
@@ -162,7 +162,9 @@ async function renderAndCheck(name: string, html: string, expectedTexts: { id: s
   });
   if (opts.fullText !== undefined) {
     // Whole text, in order, exactly once: nothing lost or duplicated at page breaks.
-    const all = squash(await $`pdftotext -enc UTF-8 ${pdfPath} -`.text(), true);
+    let raw = await $`pdftotext -enc UTF-8 ${pdfPath} -`.text();
+    for (const x of opts.strip ?? []) raw = raw.replace(x, "");
+    const all = squash(raw, true);
     const want = squash(opts.fullText, true);
     const same = all === want;
     console.log(`${same ? "✓" : "✗"} ${name}: full text extracted in order, exactly once (${want.length} chars)`);
@@ -188,6 +190,15 @@ const docTexts = doc.body.flatMap((b) => {
 await renderAndCheck("proof-document", docHtml, docTexts);
 const pdoc = paginationDocument();
 await renderAndCheck("proof-pagination", renderDocumentHtml(pdoc, { resolveFont }), [], { fullText: plainText(pdoc) });
+// Pecha: the pagination document as traditional leaves.
+const pechaLayout = { ...defaultPechaLayout("ཚིག་བདུན་གསོལ་འདེབས།"), marginLabel: { text: "", numbering: "digits" as const, direction: "bottom-to-top" as const } };
+const pechaText = plainText(pdoc).replace(/\n/g, " ");
+await renderAndCheck("proof-pecha", renderPechaHtml(pdoc, pechaLayout, { resolveFont }), [], {
+  // The title side and the margin numbers are layout, not text: remove them before comparing.
+  fullText: pechaText,
+  strip: [pechaLayout.title.text],
+});
+
 await writeFile(join(out, "proof-report.json"), JSON.stringify(results, null, 2));
 console.log(`\nPDFs and screenshots in ${out}`);
 if (failed) process.exit(1);

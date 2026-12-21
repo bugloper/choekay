@@ -50,7 +50,12 @@ export function paginationDocument(): ChoekayDocument {
 if (import.meta.main) {
   const { writePackage } = await import("@choekay/format");
   const out = Bun.argv[2] ?? "out/sample.choekay";
-  const which = Bun.argv[3] === "pagination" ? paginationDocument() : sampleDocument();
+  const kind = Bun.argv[3];
+  const which = kind === "pagination" || kind === "pecha" ? paginationDocument() : sampleDocument();
+  if (kind === "pecha") {
+    const { defaultPechaLayout } = await import("@choekay/format");
+    which.pecha = { ...defaultPechaLayout("ཚིག་བདུན་གསོལ་འདེབས།"), marginLabel: { text: "ཚིག་བདུན།", numbering: "digits", direction: "bottom-to-top" } };
+  }
   await Bun.write(out, await writePackage({ document: which, assets: new Map() }, "sample-doc script"));
   console.log("wrote", out);
 }

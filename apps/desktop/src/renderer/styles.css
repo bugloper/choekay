@@ -120,3 +120,21 @@ select, input, textarea { background: transparent; border: 1px solid var(--line)
 .inspector { position: fixed; right: 24px; bottom: 40px; width: 420px; background: var(--paper); color: #1f1b16; border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
 .inspector .big { font-family: "Lab0 Tibt", serif; font-size: 28px; line-height: 1.8; margin: 4px 0; }
 .inspector code { font-size: 10px; word-break: break-all; }
+
+/* Pecha Studio */
+.pecha-studio { display: grid; grid-template-columns: 300px 1fr; min-height: 0; flex: 1; }
+.pecha-settings { border-left: none; border-right: 1px solid var(--line); }
+.pecha-settings .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pecha-settings label.check { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12px; }
+.pecha-settings label.check input { width: auto; }
+.hint { font-size: 11px; color: var(--muted); margin: -2px 0 10px; line-height: 1.4; }
+.hint.warn, .pecha-bar .warn { color: #9a3412; }
+.danger { color: #9a3412; }
+.pecha-preview { overflow: auto; padding: 0 24px 32px; background: color-mix(in srgb, var(--line) 35%, var(--bg, #f4f1ea)); }
+.pecha-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 10px 0; margin-bottom: 12px; font-size: 12px; color: var(--muted);
+  background: inherit; border-bottom: 1px solid var(--line); }
+.pecha-bar .spacer { flex: 1; }
+.pecha-frame { border: 0; transform-origin: 0 0; display: block; background: transparent; }
+.pecha-empty { max-width: 520px; margin: 80px auto; text-align: center; line-height: 1.6; }
+.pecha-empty h2 { font-size: 40px; font-weight: normal; margin: 0 0 12px; }
+.pecha-empty .muted { color: var(--muted); font-size: 13px; }

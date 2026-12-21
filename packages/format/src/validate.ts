@@ -52,6 +52,26 @@ export function validateDocument(input: unknown): FormatError[] {
       err("$.page.size", "widthMm and heightMm must be positive numbers");
   }
 
+  if (input.pecha !== undefined) {
+    const pe = input.pecha;
+    if (!isObj(pe) || !isObj(pe.leaf) || !isObj(pe.frame) || !isObj(pe.body) || !isObj(pe.opening) || !isObj(pe.title) || !isObj(pe.marginLabel))
+      err("$.pecha", "requires leaf, frame, body, opening, title, marginLabel");
+    else {
+      for (const k of ["body", "opening", "title"] as const) {
+        const lines = (pe[k] as J).lines;
+        if (!(typeof lines === "number" && Number.isInteger(lines) && lines >= 1 && lines <= 20)) err(`$.pecha.${k}.lines`, "must be an integer 1–20");
+      }
+      const leaf = pe.leaf as J;
+      if (!(typeof leaf.widthMm === "number" && leaf.widthMm > 0 && typeof leaf.heightMm === "number" && leaf.heightMm > 0)) err("$.pecha.leaf", "widthMm and heightMm must be positive");
+      for (const k of ["text"] as const) {
+        const t = (pe.marginLabel as J)[k];
+        if (typeof t !== "string" || !isStorageForm(t)) err(`$.pecha.marginLabel.${k}`, "must be an NFC string");
+      }
+      const tt = (pe.title as J).text;
+      if (typeof tt !== "string" || !isStorageForm(tt)) err("$.pecha.title.text", "must be an NFC string");
+    }
+  }
+
   if (!Array.isArray(input.body)) err("$.body", "must be an array");
   else {
     const ids = new Set<string>();

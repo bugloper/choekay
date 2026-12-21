@@ -12,6 +12,7 @@ import { applyLayout, LayoutRunner, Pagination } from "./editor/pagination";
 import { fromChoekay, toChoekay } from "./editor/convert";
 import { checkDocument } from "./editor/checks";
 import { Lab } from "./ui/Lab";
+import { PechaStudio } from "./ui/PechaStudio";
 import { PreviewModal } from "./ui/PreviewModal";
 
 const api = window.choekay;
@@ -42,7 +43,7 @@ export function fontSources(fonts: BundledFont[], ref: FontRef | undefined): Fon
 
 export function App() {
   const [fonts, setFonts] = useState<BundledFont[]>([]);
-  const [mode, setMode] = useState<"write" | "lab">("write");
+  const [mode, setMode] = useState<"write" | "pecha" | "lab">("write");
   const [doc, setDoc] = useState<ChoekayDocument>(() => emptyDocument("Untitled", "dz"));
   const [path, setPath] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -165,6 +166,23 @@ export function App() {
         setBusy(false);
       }
     },
+    previewHtml: async (html: string) => {
+      setBusy(true);
+      try {
+        setPreview(await api.previewPdf(html));
+      } finally {
+        setBusy(false);
+      }
+    },
+    exportHtml: async (html: string, name: string) => {
+      setBusy(true);
+      try {
+        const r = await api.exportPdf(html, name);
+        if (r) setStatus(r.ok ? `PDF exported: ${r.path}` : `PDF exported with problems — open Print Preview for details: ${r.path}`);
+      } finally {
+        setBusy(false);
+      }
+    },
     exportPdf: async () => {
       setBusy(true);
       try {
@@ -212,6 +230,7 @@ export function App() {
           onChange={(e) => update((d) => ({ ...d, metadata: { ...d.metadata, title: e.target.value } }))} />
         <nav className="tabs" role="tablist">
           <button role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>Write</button>
+          <button role="tab" aria-selected={mode === "pecha"} onClick={() => setMode("pecha")} title="Traditional loose-leaf layout (choe poti)">Pecha</button>
           <button role="tab" aria-selected={mode === "lab"} onClick={() => setMode("lab")}>Typography Lab</button>
         </nav>
         <div className="actions">
@@ -236,6 +255,10 @@ export function App() {
 
       {mode === "lab" ? (
         <Lab fonts={fonts} />
+      ) : mode === "pecha" ? (
+        <PechaStudio doc={doc} snapshot={snapshot} resolveFont={resolveFont} busy={busy}
+          setPecha={(pe) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; })}
+          onPreviewPdf={actions.previewHtml} onExportPdf={actions.exportHtml} />
       ) : (
         <>
           {editor && <Toolbar editor={editor} />}

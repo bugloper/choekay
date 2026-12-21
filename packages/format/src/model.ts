@@ -21,6 +21,57 @@ export interface ChoekayDocument {
   styles: Styles;
   page: PageSetup;
   body: Block[];
+  /** Traditional pecha layout of the same text (optional; the text is not duplicated). */
+  pecha?: PechaLayout;
+}
+
+/**
+ * Pecha (དཔེ་ཆ, choe poti): loose oblong leaves (folios) printed on both sides.
+ * Side order: front of folio 1 (title side, if enabled), back of folio 1
+ * (opening side), then body sides. Line count per side type is the primary
+ * control; the text size follows from the frame height.
+ * All conventions here are adjustable because they vary by tradition and
+ * monastery (docs/research/typography.md §7).
+ */
+export interface PechaLayout {
+  leaf: { widthMm: number; heightMm: number };
+  frame: {
+    style: "none" | "single" | "double";
+    /** Distance from the leaf edge to the frame. */
+    offsetsMm: { top: number; bottom: number; left: number; right: number };
+    /** Width of the left and right side boxes on body sides. */
+    sideBoxMm: number;
+    /** Space between the frame lines and the text. */
+    insetMm: number;
+  };
+  /** Line height as a multiple of the font size; the font size is derived. */
+  lineSpacing: number;
+  body: { lines: number };
+  opening: { lines: number; sideBoxMm: number };
+  title: { enabled: boolean; text: string; lines: number };
+  marginLabel: {
+    /** Short title written in the left box of front sides. */
+    text: string;
+    numbering: "digits" | "words" | "none";
+    direction: "bottom-to-top" | "top-to-bottom";
+  };
+  print: {
+    /** Rotate back sides 180° for printers/flip edges that need it (test-print first). */
+    rotateBackSides: boolean;
+  };
+}
+
+export function defaultPechaLayout(title = ""): PechaLayout {
+  return {
+    leaf: { widthMm: 520, heightMm: 95 },
+    frame: { style: "double", offsetsMm: { top: 6, bottom: 6, left: 8, right: 8 }, sideBoxMm: 32, insetMm: 3 },
+    lineSpacing: 1.75,
+    body: { lines: 7 },
+    opening: { lines: 5, sideBoxMm: 70 },
+    title: { enabled: true, text: title, lines: 2 },
+    marginLabel: { text: "", numbering: "digits", direction: "bottom-to-top" },
+    print: { rotateBackSides: false },
+  };
 }
 
 export interface Metadata {

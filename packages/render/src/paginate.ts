@@ -47,6 +47,9 @@ export function paginateDocument(body: HTMLElement, contentHeightPx: number): Pa
 
   const source = Array.from(body.children) as HTMLElement[];
   for (const b of source) b.remove();
+  // Text between blocks (e.g. newlines in the HTML source) would render as
+  // blank lines under white-space: break-spaces and push page 1 down.
+  for (const n of Array.from(body.childNodes)) if (n.nodeType !== 1) n.remove();
 
   const pages: HTMLElement[] = [];
   const oversized: string[] = [];

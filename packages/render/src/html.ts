@@ -134,7 +134,7 @@ export function renderDocumentHtml(doc: ChoekayDocument, opts: RenderOptions): s
 <html lang="${esc(doc.metadata.language)}">
 <head><meta charset="utf-8"><title>${esc(doc.metadata.title)}</title>
 <style>${documentCss(doc, opts)}</style>${opts.scripts === false ? "" : layoutScript(mmToPx(pageGeometry(doc).contentHeightMm))}</head>
-<body>${doc.body.map(block).join("\n")}</body></html>`;
+<body>${doc.body.map(block).join("")}</body></html>`;
 }
 
 export { block as renderBlock, inlines as renderInlines };
