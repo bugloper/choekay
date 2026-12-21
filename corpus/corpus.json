@@ -1,0 +1,238 @@
+{
+  "$comment": "Seed typography corpus. See corpus/README.md. status 'unverified' means the text was entered from common knowledge and has NOT yet been checked against an authoritative edition by a Lopon or Tibetan-language expert. No entry may be marked 'verified' except by such a reviewer.",
+  "version": 1,
+  "entries": [
+    {
+      "id": "bo-mantra-mani",
+      "lang": "bo",
+      "kind": "mantra",
+      "title": "Six-syllable mantra of Avalokiteśvara",
+      "text": "ཨོཾ་མ་ཎི་པདྨེ་ཧཱུྃ།",
+      "source": "Widely known mantra; entered from memory.",
+      "status": "unverified",
+      "exercises": [
+        "rjes su nga ro U+0F7E",
+        "Sanskrit stack དྨ",
+        "a-chung + u + nyi zla (ཧཱུྃ)",
+        "font OM ligature: some fonts render ཨོཾ as one glyph"
+      ]
+    },
+    {
+      "id": "bo-mantra-vajra-guru",
+      "lang": "bo",
+      "kind": "mantra",
+      "title": "Vajra Guru mantra",
+      "text": "ཨོཾ་ཨཱཿ་ཧཱུྃ་བཛྲ་གུ་རུ་པདྨ་སིདྡྷི་ཧཱུྃ།",
+      "source": "Widely known mantra; entered from memory.",
+      "status": "unverified",
+      "exercises": [
+        "visarga U+0F7F",
+        "བཛྲ three-member stack",
+        "སིདྡྷི doubled stack with aspirate"
+      ]
+    },
+    {
+      "id": "bo-prayer-refuge-bodhicitta",
+      "lang": "bo",
+      "kind": "prayer",
+      "title": "Refuge and bodhicitta verse (sangs rgyas chos dang …)",
+      "text": "སངས་རྒྱས་ཆོས་དང་ཚོགས་ཀྱི་མཆོག་རྣམས་ལ། །བྱང་ཆུབ་བར་དུ་བདག་ནི་སྐྱབས་སུ་མཆི། །བདག་གིས་སྦྱིན་སོགས་བགྱིས་པའི་བསོད་ནམས་ཀྱིས། །འགྲོ་ལ་ཕན་ཕྱིར་སངས་རྒྱས་འགྲུབ་པར་ཤོག །",
+      "source": "Widely recited verse attributed to Atiśa; entered from memory. Spacing around shad follows a common verse convention and must be checked.",
+      "status": "unverified",
+      "exercises": [
+        "verse shad spacing ། །",
+        "prefix + superscript + subscript stacks (བསྒྲ-type)",
+        "line breaking after tsheg"
+      ]
+    },
+    {
+      "id": "bo-prayer-seven-line",
+      "lang": "bo",
+      "kind": "prayer",
+      "title": "Seven-line prayer to Guru Rinpoche",
+      "text": "ཧཱུྃ། ཨོ་རྒྱན་ཡུལ་གྱི་ནུབ་བྱང་མཚམས། །པདྨ་གེ་སར་སྡོང་པོ་ལ། །ཡ་མཚན་མཆོག་གི་དངོས་གྲུབ་བརྙེས། །པདྨ་འབྱུང་གནས་ཞེས་སུ་གྲགས། །འཁོར་དུ་མཁའ་འགྲོ་མང་པོས་བསྐོར། །ཁྱེད་ཀྱི་རྗེས་སུ་བདག་བསྒྲུབ་ཀྱིས། །བྱིན་གྱིས་བརླབ་ཕྱིར་གཤེགས་སུ་གསོལ། །གུ་རུ་པདྨ་སིདྡྷི་ཧཱུྃ། །",
+      "source": "Widely recited terma prayer; entered from memory. Spelling varies between editions (e.g. བསྒྲུབ་ཀྱི / ཀྱིས); must be checked against the edition the user's monastery uses.",
+      "status": "unverified",
+      "exercises": [
+        "ཧཱུྃ heading",
+        "བརླབ superscript ra + subscript la",
+        "verse layout"
+      ]
+    },
+    {
+      "id": "dz-greeting",
+      "lang": "dz",
+      "kind": "sentence",
+      "title": "Dzongkha greeting",
+      "text": "ཀུ་ཟུ་ཟང་པོ་ལ།",
+      "source": "Common Dzongkha greeting (kuzu zangpo la).",
+      "status": "unverified",
+      "exercises": [
+        "Dzongkha everyday text"
+      ]
+    },
+    {
+      "id": "dz-language-name",
+      "lang": "dz",
+      "kind": "sentence",
+      "title": "Names: Dzongkha, Bhutan",
+      "text": "རྫོང་ཁ། འབྲུག་ཡུལ། འབྲུག་རྒྱལ་ཁབ།",
+      "source": "Common proper nouns.",
+      "status": "unverified",
+      "exercises": [
+        "superscript ra stack རྫ",
+        "prefix a-chen + subscript ra འབྲ"
+      ]
+    },
+    {
+      "id": "mixed-bo-en-wylie",
+      "lang": "mixed",
+      "kind": "sentence",
+      "title": "Mixed Tibetan, Wylie and English",
+      "text": "The syllable བསྒྲུབས (Wylie: bsgrubs) has the stack སྒྲུ (sgru) after the prefix བ.",
+      "source": "Constructed explanatory sentence (not a quotation).",
+      "status": "constructed",
+      "exercises": [
+        "script runs and font fallback",
+        "bidi-free mixed layout",
+        "baseline alignment of Tibetan with Latin"
+      ]
+    },
+    {
+      "id": "sa-iast",
+      "lang": "sa-Latn",
+      "kind": "sentence",
+      "title": "Sanskrit transliteration (IAST)",
+      "text": "oṃ maṇi padme hūṃ · oṃ āḥ hūṃ vajra guru padma siddhi hūṃ · Avalokiteśvara · Prajñāpāramitā · ṛ ṝ ḷ ṅ ñ ṭ ḍ ṇ ś ṣ ḥ ṃ",
+      "source": "IAST transliteration of the mantras above plus the diacritic inventory.",
+      "status": "constructed",
+      "exercises": [
+        "IAST diacritics with Latin font",
+        "precomposed vs combining dot-below"
+      ]
+    },
+    {
+      "id": "stress-sanskrit-stacks",
+      "lang": "sa-Tibt",
+      "kind": "stress",
+      "title": "Sanskrit stacks and signs (synthetic)",
+      "text": "ཀྵ ཛྙཱ ཏྟྭ ནྡྲ ཪྐ ཪྒ ཀྲྀ ཀླྀ ཀཱྀ ཧྣ ཨཱཿ ཀྃ ཀྂ ཀ྄ ཀྵཾ",
+      "source": "Synthetic stress test, not a text.",
+      "status": "constructed",
+      "exercises": [
+        "fixed-form RA U+0F6A",
+        "vocalic r/l U+0FB2 U+0F80 / U+0FB3 U+0F80",
+        "halanta U+0F84",
+        "candrabindu U+0F82/U+0F83"
+      ]
+    },
+    {
+      "id": "stress-punctuation",
+      "lang": "bo",
+      "kind": "stress",
+      "title": "Punctuation inventory (synthetic)",
+      "text": "༄༅། །ཀ་ཁ་ག་ང་། ཀ༌ཁ ཀ། ཀ༎ ཀ༏ ཀ༐ ཀ༑ ཀ༔ ༈ ཀ ༼ཀ༽ ༺ཀ༻ ࿐ ࿑ ༡༢༣ ༠༩",
+      "source": "Synthetic stress test, not a text.",
+      "status": "constructed",
+      "exercises": [
+        "head marks ༄༅",
+        "tsheg before shad after nga ང་།",
+        "non-breaking tsheg U+0F0C",
+        "nyis shad, tsheg shad, rin chen spungs shad",
+        "gter tsheg ༔",
+        "brackets",
+        "Tibetan digits"
+      ]
+    },
+    {
+      "id": "stress-long-syllable-line",
+      "lang": "bo",
+      "kind": "stress",
+      "title": "Line of maximal-width syllables (synthetic)",
+      "text": "བསྒྲུབས་བསྐྱེད་བརྒྱུད་བསྒྲིགས་བརྙེས་བསྐྱོངས་བསྒྲུབས་བསྐྱེད་བརྒྱུད་བསྒྲིགས་བརྙེས་བསྐྱོངས་བསྒྲུབས་བསྐྱེད་བརྒྱུད་བསྒྲིགས་བརྙེས་བསྐྱོངས།",
+      "source": "Synthetic stress test of deep stacks for line-height and clipping checks.",
+      "status": "constructed",
+      "exercises": [
+        "vertical extent of deep stacks",
+        "line-height clipping",
+        "justification without spaces"
+      ]
+    }
+  ],
+  "malformed": [
+    {
+      "id": "bad-vowel-before-subjoined",
+      "text": "\u0f40\u0f72\u0fb1",
+      "expect": [
+        "mark-order"
+      ],
+      "note": "Vowel typed before the subjoined ya; correct is ཀྱི (U+0F40 U+0FB1 U+0F72).",
+      "shaperShowsDottedCircle": true
+    },
+    {
+      "id": "bad-orphan-at-start",
+      "text": "\u0f72\u0f40",
+      "expect": [
+        "orphan-mark"
+      ],
+      "note": "Vowel sign at the start of the text.",
+      "shaperShowsDottedCircle": true
+    },
+    {
+      "id": "bad-orphan-vowel",
+      "text": "\u0f40\u0f0b\u0f72",
+      "expect": [
+        "orphan-mark"
+      ],
+      "note": "Vowel sign directly after a tsheg, attached to nothing. HarfBuzz silently stacks the vowel on the tsheg (no dotted circle), so only the validator catches this.",
+      "shaperShowsDottedCircle": false
+    },
+    {
+      "id": "cited-mark-on-space",
+      "text": " \u0f72",
+      "expect": [
+        "isolated-mark"
+      ],
+      "note": "Vowel sign after a space: Unicode's convention for citing a sign alone. Rendered without a dotted circle; flagged as a warning only.",
+      "shaperShowsDottedCircle": false
+    },
+    {
+      "id": "bad-duplicate-vowel",
+      "text": "\u0f40\u0f72\u0f72",
+      "expect": [
+        "duplicate-mark"
+      ],
+      "note": "Same vowel twice.",
+      "shaperShowsDottedCircle": {
+        "jomolhari": true,
+        "noto-serif-tibetan": false
+      }
+    },
+    {
+      "id": "bad-discouraged-ii",
+      "text": "\u0f40\u0f73",
+      "expect": [
+        "discouraged"
+      ],
+      "note": "Precomposed U+0F73; NFC decomposes it to U+0F71 U+0F72.",
+      "shaperShowsDottedCircle": false
+    },
+    {
+      "id": "bad-mixed-script",
+      "text": "a\u0fb1",
+      "expect": [
+        "mixed-script"
+      ],
+      "note": "Subjoined Tibetan letter on a Latin base."
+    },
+    {
+      "id": "bad-lookalike-danda",
+      "text": "\u0f40\u0f0b\u0f41\u0964",
+      "expect": [
+        "lookalike"
+      ],
+      "note": "Devanagari danda in place of shad.",
+      "shaperShowsDottedCircle": false
+    }
+  ]
+}

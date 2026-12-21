@@ -1,0 +1,46 @@
+{
+  "$comment": "Bundled fonts. Only fonts whose licence permits redistribution and PDF embedding are listed. 'scripts' uses ISO 15924 codes.",
+  "fonts": [
+    {
+      "id": "jomolhari",
+      "family": "Jomolhari",
+      "file": "jomolhari/Jomolhari-Regular.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "jomolhari/OFL.txt",
+      "designer": "Christopher J. Fynn",
+      "source": "https://github.com/google/fonts/tree/main/ofl/jomolhari",
+      "scripts": ["Tibt"],
+      "style": "Bhutanese uchen (traditional Bhutanese book hand)",
+      "weights": [400]
+    },
+    {
+      "id": "noto-serif-tibetan",
+      "family": "Noto Serif Tibetan",
+      "file": "noto-serif-tibetan/NotoSerifTibetan-VF.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "noto-serif-tibetan/OFL.txt",
+      "designer": "Google / Noto Project",
+      "source": "https://github.com/google/fonts/tree/main/ofl/notoseriftibetan",
+      "scripts": ["Tibt"],
+      "style": "Modern uchen (variable weight 400–900)",
+      "weights": [400, 700, 900],
+      "variable": true
+    },
+    {
+      "id": "gentium-plus",
+      "family": "Gentium Plus",
+      "file": "gentium-plus/GentiumPlus-Regular.ttf",
+      "faces": {
+        "italic": "gentium-plus/GentiumPlus-Italic.ttf",
+        "bold": "gentium-plus/GentiumPlus-Bold.ttf"
+      },
+      "license": "OFL-1.1",
+      "licenseFile": "gentium-plus/OFL.txt",
+      "designer": "SIL International",
+      "source": "https://github.com/google/fonts/tree/main/ofl/gentiumplus",
+      "scripts": ["Latn"],
+      "style": "Book serif with full IAST / Wylie diacritic coverage",
+      "weights": [400, 700]
+    }
+  ]
+}

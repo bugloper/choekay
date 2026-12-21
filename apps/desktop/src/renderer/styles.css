@@ -1,0 +1,117 @@
+:root {
+  --paper: #fffdf8;
+  --desk: #efebe3;
+  --ink: #1f1b16;
+  --muted: #6f675c;
+  --line: #ddd5c7;
+  --maroon: #7a2e2a;
+  --saffron: #c98a1b;
+  --ok: #2f6b3a;
+  --warn: #a2471b;
+  --ui: -apple-system, "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --desk: #1d1b18; --ink: #ece6da; --muted: #a39a8c; --line: #3a362f; color-scheme: dark; }
+  .sheet { box-shadow: 0 0 0 1px #000; }
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: var(--ui); font-size: 13px; color: var(--ink); background: var(--desk); }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: default; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--desk); border-color: var(--ink); }
+button.primary { background: var(--maroon); color: #fff; border-color: var(--maroon); }
+button.ghost { border-color: transparent; }
+select, input, textarea { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+:focus-visible { outline: 2px solid var(--saffron); outline-offset: 1px; }
+.muted { color: var(--muted); }
+.small { font-size: 11px; }
+.ok { color: var(--ok); }
+.warn, .error { color: var(--warn); }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+.workspace, .lab { flex: 1; min-height: 0; }
+.topbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid var(--line); -webkit-app-region: drag; padding-left: 84px; }
+.topbar > * { -webkit-app-region: no-drag; }
+.brand { font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
+.brand-tib { font-family: "Doc Tibt", "Lab0 Tibt", serif; font-weight: normal; color: var(--maroon); margin-right: 4px; }
+.title-input { border-color: transparent; font-size: 14px; min-width: 220px; }
+.title-input:hover, .title-input:focus { border-color: var(--line); }
+.tabs { display: flex; gap: 2px; margin: 0 auto; background: color-mix(in srgb, var(--line) 50%, transparent); border-radius: 8px; padding: 2px; }
+.tabs button { border: none; border-radius: 6px; }
+.tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.actions { display: flex; gap: 6px; }
+
+.banner { display: flex; gap: 8px; align-items: center; padding: 6px 16px; background: color-mix(in srgb, var(--saffron) 14%, transparent); border-bottom: 1px solid var(--line); }
+
+.toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.toolbar button { min-width: 30px; padding: 3px 8px; }
+.toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
+
+.workspace { display: grid; grid-template-columns: 220px 1fr 300px; min-height: 0; }
+.outline, .panel { overflow: auto; padding: 12px 14px; }
+.outline { border-right: 1px solid var(--line); }
+.panel { border-left: 1px solid var(--line); }
+.outline h3, .panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
+.outline button { display: block; width: 100%; text-align: left; border: none; padding: 4px 6px; font-family: "Doc Tibt", "Doc Latn", var(--ui); font-size: 15px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline .lvl2 { padding-left: 16px; } .outline .lvl3 { padding-left: 28px; font-size: 14px; }
+.panel label { display: grid; gap: 3px; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
+.panel label select, .panel label input { color: var(--ink); font-size: 13px; width: 100%; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.badge { background: var(--warn); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 10px; margin-left: 4px; }
+.findings { list-style: none; padding: 0; margin: 0; }
+.findings button { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 2px; }
+.findings .glyph { grid-row: span 2; font-family: "Doc Tibt", serif; font-size: 22px; min-width: 32px; text-align: center; }
+.findings .hex { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted); }
+.findings .msg { font-size: 11px; }
+.findings .error .glyph { color: var(--warn); }
+
+.canvas { overflow: auto; padding: 32px; display: flex; justify-content: center; align-items: flex-start; }
+.sheet { background: var(--paper); color: #1f1b16; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 8px 30px rgb(0 0 0 / 0.06); flex: none; }
+.sheet .ProseMirror { outline: none; min-height: 100%; font-kerning: normal; }
+.sheet .ProseMirror p { margin: 0 0 0.5em; }
+.sheet .ProseMirror h1, .sheet .ProseMirror h2, .sheet .ProseMirror h3 { font-weight: normal; margin: 0.6em 0 0.4em; }
+.sheet .ProseMirror h1 { font-size: 1.6em; text-align: center; }
+.sheet .ProseMirror h2 { font-size: 1.3em; }
+.sheet .ProseMirror h3 { font-size: 1.1em; }
+.sheet .ProseMirror .verse { padding-inline-start: 1.5em; margin: 0 0 0.5em; border-left: 2px solid color-mix(in srgb, var(--saffron) 40%, transparent); }
+.sheet .ProseMirror .verse .line { text-indent: -1em; padding-inline-start: 1em; }
+.sheet .ProseMirror .mantra { text-align: center; }
+.sheet .ProseMirror .colophon { margin-top: 1.5em; font-size: 0.9em; text-align: center; }
+.sheet .ProseMirror .page-break { border-top: 1px dashed var(--muted); margin: 1em 0; position: relative; height: 0; }
+.sheet .ProseMirror .page-break::after { content: "page break"; position: absolute; right: 0; top: -0.8em; font: 10px var(--ui); color: var(--muted); background: var(--paper); padding: 0 4px; }
+.sheet .ProseMirror .page-break.ProseMirror-selectednode { border-top-color: var(--saffron); }
+/* Tibetan justified paragraphs: the browser's justify would stretch only the
+   spaces after shad; tsheg justification (justify-plugin.ts) does it instead. */
+.sheet .ProseMirror p[style*="justify"]:is(:lang(bo), :lang(dz), :lang(sa-Tibt)) { text-align: start !important; }
+.sheet .ProseMirror p[style*="justify"]:not(:is(:lang(bo), :lang(dz), :lang(sa-Tibt))) { text-align: justify; }
+
+.statusbar { display: flex; gap: 18px; padding: 4px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.status-msg { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+
+.modal { position: fixed; inset: 24px; background: var(--desk); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 20px 60px rgb(0 0 0 / 0.3); display: grid; grid-template-rows: auto 1fr; z-index: 10; }
+.modal-head { display: flex; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.modal-head button { margin-left: auto; }
+.modal-body { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.modal-body iframe { width: 100%; height: 100%; border: none; background: #525659; }
+.modal-body aside { padding: 12px 16px; overflow: auto; border-left: 1px solid var(--line); }
+.preflight { padding-left: 16px; }
+
+.lab { overflow: auto; padding: 16px 24px; }
+.lab-controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; position: sticky; top: -16px; background: var(--desk); padding: 8px 0; z-index: 1; }
+.lab-controls label { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
+.lab-controls textarea { flex: 1; min-width: 280px; height: 44px; font-family: "Lab0 Tibt", serif; font-size: 16px; }
+.lab-grid { border-collapse: collapse; width: 100%; background: var(--paper); color: #1f1b16; }
+.lab-grid th, .lab-grid td { border: 1px solid var(--line); padding: 8px 12px; vertical-align: top; text-align: left; }
+.lab-grid thead th { font-size: 12px; background: color-mix(in srgb, var(--line) 40%, var(--paper)); position: sticky; top: 44px; }
+.lab-grid tbody th { width: 200px; font-weight: normal; font-size: 12px; }
+.lab-grid td { cursor: pointer; }
+.lab-grid td:hover { background: color-mix(in srgb, var(--saffron) 8%, transparent); }
+.font-report { background: var(--paper); color: #1f1b16; border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; margin-bottom: 12px; }
+.inspector { position: fixed; right: 24px; bottom: 40px; width: 420px; background: var(--paper); color: #1f1b16; border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
+.inspector .big { font-family: "Lab0 Tibt", serif; font-size: 28px; line-height: 1.8; margin: 4px 0; }
+.inspector code { font-size: 10px; word-break: break-all; }
