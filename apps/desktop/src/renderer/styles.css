@@ -73,16 +73,21 @@ select, input, textarea { background: transparent; border: 1px solid var(--line)
 .canvas { overflow: auto; padding: 32px; display: flex; justify-content: center; align-items: flex-start; }
 .sheet { background: var(--paper); color: #1f1b16; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 8px 30px rgb(0 0 0 / 0.06); flex: none; }
 .sheet .ProseMirror { outline: none; min-height: 100%; font-kerning: normal; }
-.sheet .ProseMirror p { margin: 0 0 0.5em; }
-.sheet .ProseMirror h1, .sheet .ProseMirror h2, .sheet .ProseMirror h3 { font-weight: normal; margin: 0.6em 0 0.4em; }
-.sheet .ProseMirror h1 { font-size: 1.6em; text-align: center; }
-.sheet .ProseMirror h2 { font-size: 1.3em; }
-.sheet .ProseMirror h3 { font-size: 1.1em; }
-.sheet .ProseMirror .verse { padding-inline-start: 1.5em; margin: 0 0 0.5em; border-left: 2px solid color-mix(in srgb, var(--saffron) 40%, transparent); }
-.sheet .ProseMirror .verse .line { text-indent: -1em; padding-inline-start: 1em; }
-.sheet .ProseMirror .mantra { text-align: center; }
-.sheet .ProseMirror .colophon { margin-top: 1.5em; font-size: 0.9em; text-align: center; }
-.sheet .ProseMirror .page-break { border-top: 1px dashed var(--muted); margin: 1em 0; position: relative; height: 0; }
+/* Block layout comes from @choekay/render blockCss (shared with print).
+   Rules here must not change line breaking or block heights. */
+.sheet { position: relative; }
+.sheet .ProseMirror .verse { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--saffron) 40%, transparent); }
+.sheet .ProseMirror .page-break { border-top: 1px dashed var(--muted); position: relative; }
+.sheet .ProseMirror .page-start { margin-top: 0 !important; }
+/* Page gap: rest of the page, its bottom margin, the desk, the next page's top margin. */
+.page-gap { display: block; position: relative; height: calc(var(--fill) + var(--mb) + 28px + var(--mt)); margin-inline: calc(-1 * var(--ml)) calc(-1 * var(--mr)); text-indent: 0; user-select: none; }
+.verse > .page-gap { margin-inline-start: calc(-1 * var(--ml) - 1.5em); }
+.page-gap > span { display: block; }
+.page-gap .pg-end { height: calc(var(--fill) + var(--mb)); position: relative; }
+.page-gap .pg-num { position: absolute; bottom: calc(var(--mb) / 2); left: 0; right: 0; text-align: center; font-size: 0.75em; line-height: 1; color: #777; }
+.page-gap .pg-desk { height: 28px; background: var(--desk); box-shadow: inset 0 6px 8px -6px rgb(0 0 0 / 0.18), inset 0 -6px 8px -6px rgb(0 0 0 / 0.18); }
+.page-gap .pg-top { height: var(--mt); }
+.page-count { position: absolute; right: 8px; bottom: 6px; font: 10px var(--ui); color: #999; }
 .sheet .ProseMirror .page-break::after { content: "page break"; position: absolute; right: 0; top: -0.8em; font: 10px var(--ui); color: var(--muted); background: var(--paper); padding: 0 4px; }
 .sheet .ProseMirror .page-break.ProseMirror-selectednode { border-top-color: var(--saffron); }
 /* Tibetan justified paragraphs: the browser's justify would stretch only the

@@ -14,7 +14,7 @@ async function renderMode(args: string[]) {
   await writeFile(output, r.pdf);
   const pngAt = args.indexOf("--png");
   if (pngAt >= 0 && args[pngAt + 1]) await writeFile(args[pngAt + 1]!, await htmlFileToPng(input));
-  process.stdout.write(JSON.stringify({ output, fontsLoaded: r.fontsLoaded, fontsFailed: r.fontsFailed, platformFonts: r.platformFonts }) + "\n");
+  process.stdout.write(JSON.stringify({ output, fontsLoaded: r.fontsLoaded, fontsFailed: r.fontsFailed, platformFonts: r.platformFonts, layout: r.layout, pdfPages: r.pdfPages }) + "\n");
 }
 
 const renderAt = process.argv.indexOf("--render");

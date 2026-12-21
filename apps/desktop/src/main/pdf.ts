@@ -16,6 +16,15 @@ export interface PdfResult {
   fontsFailed: string[];
   /** Fonts Chromium actually used to draw the text (DevTools CSS.getPlatformFontsForNode). */
   platformFonts: PlatformFontUse[];
+  /** Pages decided by the pagination engine (absent for HTML without it). */
+  layout?: { pages: number; oversized: string[] };
+  /** Pages actually in the PDF. Must equal layout.pages, else a page overflowed. */
+  pdfPages: number;
+}
+
+/** Page objects in a Skia-written PDF ("/Type /Page", not "/Pages"). */
+export function countPdfPages(pdf: Buffer): number {
+  return (pdf.toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length;
 }
 
 /**
@@ -69,11 +78,11 @@ export async function htmlFileToPdf(htmlPath: string): Promise<PdfResult> {
         await Promise.allSettled([...document.fonts].map((f) => f.load()));
         await document.fonts.ready;
         if (window.__choekayReady) await window.__choekayReady;
-        const out = { loaded: [], failed: [] };
+        const out = { loaded: [], failed: [], layout: window.__choekayLayout ? { pages: window.__choekayLayout.pages, oversized: window.__choekayLayout.oversized } : undefined };
         for (const f of document.fonts) (f.status === "loaded" ? out.loaded : out.failed).push(f.family + " " + f.unicodeRange);
         return out;
       })()
-    `)) as { loaded: string[]; failed: string[] };
+    `)) as { loaded: string[]; failed: string[]; layout?: { pages: number; oversized: string[] } };
     const used = await platformFonts(win);
     const pdf = await win.webContents.printToPDF({
       preferCSSPageSize: true,
@@ -81,7 +90,7 @@ export async function htmlFileToPdf(htmlPath: string): Promise<PdfResult> {
       generateTaggedPDF: true,
       generateDocumentOutline: true,
     });
-    return { pdf, fontsLoaded: fonts.loaded, fontsFailed: fonts.failed, platformFonts: used };
+    return { pdf, fontsLoaded: fonts.loaded, fontsFailed: fonts.failed, platformFonts: used, layout: fonts.layout, pdfPages: countPdfPages(pdf) };
   } finally {
     win.destroy();
   }

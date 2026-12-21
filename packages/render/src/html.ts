@@ -5,9 +5,12 @@
  */
 import type { Block, ChoekayDocument, Inline, Mark } from "@choekay/format";
 import { fontFaceCss, fontRules, familyName, type FontSource } from "./fonts";
-import { justifyScript } from "./justify";
+import { justifyTibetan, measureTshegMargins } from "./justify";
+import { mmToPx, paginateDocument } from "./paginate";
 
 export interface RenderOptions {
+  /** Include the pagination/justification script (default true). */
+  scripts?: boolean;
   /** Resolves a document FontRef id/family to loadable files. */
   resolveFont: (ref: { family: string; id?: string }) => FontSource[];
   extraCss?: string;
@@ -66,12 +69,40 @@ function block(b: Block): string {
   }
 }
 
+/** Page geometry in mm, orientation applied. */
+export function pageGeometry(doc: ChoekayDocument) {
+  const { page } = doc;
+  const landscape = page.orientation === "landscape";
+  const widthMm = landscape ? page.size.heightMm : page.size.widthMm;
+  const heightMm = landscape ? page.size.widthMm : page.size.heightMm;
+  const m = page.marginsMm;
+  return { widthMm, heightMm, margins: m, contentWidthMm: widthMm - m.left - m.right, contentHeightMm: heightMm - m.top - m.bottom };
+}
+
+/**
+ * Block styles shared by print and the editor. Anything that changes line
+ * breaking or block height must live here, so the editor and the PDF lay out
+ * text identically; editor-only decoration must not affect layout.
+ */
+export function blockCss(scope: string, doc: ChoekayDocument): string {
+  const lh = doc.styles.lineHeight;
+  const s = (sel: string) => sel.split(",").map((x) => `${scope} ${x.trim()}`).join(", ");
+  return `
+${scope || "body"} { white-space: break-spaces; overflow-wrap: break-word; font-variant-ligatures: normal; font-feature-settings: normal; }
+${s("p, .verse, .mantra, .colophon")} { margin: 0 0 0.5em; }
+${s("h1, h2, h3")} { font-weight: normal; line-height: ${lh}; margin: 0.6em 0 0.4em; }
+${s("h1")} { font-size: 1.6em; text-align: center; } ${s("h2")} { font-size: 1.3em; } ${s("h3")} { font-size: 1.1em; }
+${s(".verse")} { padding-inline-start: 1.5em; }
+${s(".verse .line")} { text-indent: -1em; padding-inline-start: 1em; }
+${s(".mantra")} { text-align: center; }
+${s(".colophon")} { margin-top: 1.5em; font-size: 0.9em; text-align: center; }
+${s(".page-break")} { height: 0; margin: 0; }`;
+}
+
 export function documentCss(doc: ChoekayDocument, opts: RenderOptions): string {
   const { page, styles } = doc;
-  const landscape = page.orientation === "landscape";
-  const w = landscape ? page.size.heightMm : page.size.widthMm;
-  const h = landscape ? page.size.widthMm : page.size.heightMm;
-  const m = page.marginsMm;
+  const g = pageGeometry(doc);
+  const m = g.margins;
   const faces: Record<string, FontSource[]> = {};
   for (const [script, ref] of Object.entries(styles.fonts)) if (ref) faces[script] = opts.resolveFont(ref);
   const counter = page.numbering.style === "tibetan" ? "counter(page, tibetan)" : "counter(page)";
@@ -79,7 +110,7 @@ export function documentCss(doc: ChoekayDocument, opts: RenderOptions): string {
   return `
 ${fontFaceCss("Choekay Body", faces)}
 @page {
-  size: ${w}mm ${h}mm;
+  size: ${g.widthMm}mm ${g.heightMm}mm;
   margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm;
   ${page.numbering.style === "none" ? "" : `${pos} { content: ${counter}; font-family: "${familyName("Choekay Body", page.numbering.style === "tibetan" ? "Tibt" : "Latn")}"; font-size: ${styles.sizePt * 0.75}pt; }`}
 }
@@ -87,16 +118,13 @@ ${fontFaceCss("Choekay Body", faces)}
 ${fontRules("Choekay Body", Object.keys(faces), "html", doc.metadata.language)}
 html { font-size: ${styles.sizePt}pt; line-height: ${styles.lineHeight}; color: #000;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; font-kerning: normal; }
-/* Screen layout must equal print layout: justification is measured on screen. */
-body { margin: 0; width: ${w - m.left - m.right}mm; }
-p, .verse, .mantra, .colophon { margin: 0 0 0.5em; orphans: 2; widows: 2; }
-h1, h2, h3 { font-weight: normal; line-height: ${styles.lineHeight}; margin: 0.6em 0 0.4em; break-after: avoid; }
-h1 { font-size: 1.6em; text-align: center; } h2 { font-size: 1.3em; } h3 { font-size: 1.1em; }
-.verse { break-inside: avoid; padding-inline-start: 1.5em; }
-.verse .line { text-indent: -1em; padding-inline-start: 1em; }
-.mantra { text-align: center; break-inside: avoid; }
-.colophon { margin-top: 1.5em; font-size: 0.9em; text-align: center; }
-.page-break { break-after: page; }
+/* Screen layout must equal print layout: pagination and justification are measured on screen. */
+body { margin: 0; width: ${g.contentWidthMm}mm; }
+/* Pages are decided by paginateDocument(); Chromium only prints them. */
+.page { display: flow-root; break-after: page; }
+.page:last-child { break-after: auto; }
+.page > :first-child { margin-top: 0; }
+${blockCss("", doc)}
 ${opts.extraCss ?? ""}`;
 }
 
@@ -105,8 +133,31 @@ export function renderDocumentHtml(doc: ChoekayDocument, opts: RenderOptions): s
   return `<!DOCTYPE html>
 <html lang="${esc(doc.metadata.language)}">
 <head><meta charset="utf-8"><title>${esc(doc.metadata.title)}</title>
-<style>${documentCss(doc, opts)}</style>${justifyScript()}</head>
+<style>${documentCss(doc, opts)}</style>${opts.scripts === false ? "" : layoutScript(mmToPx(pageGeometry(doc).contentHeightMm))}</head>
 <body>${doc.body.map(block).join("\n")}</body></html>`;
 }
 
 export { block as renderBlock, inlines as renderInlines };
+
+/**
+ * Print-time script: paginate, then justify (justification never moves line
+ * breaks, so it is safe after splitting). The result is left on
+ * window.__choekayLayout for the PDF step.
+ */
+export function layoutScript(contentHeightPx: number): string {
+  return `<script>${serialize(measureTshegMargins, justifyTibetan, paginateDocument)}
+window.__choekayReady = document.fonts.ready.then(() => {
+  window.__choekayLayout = ${paginateDocument.name}(document.body, ${contentHeightPx});
+  ${justifyTibetan.name}(document);
+  return window.__choekayLayout;
+});</script>`;
+}
+
+/**
+ * Functions as script text, declared under their *runtime* names. A bundler
+ * may rename a function and the references to it; using fn.name keeps the
+ * declarations and the cross-references consistent either way.
+ */
+export function serialize(...fns: ((...a: never[]) => unknown)[]): string {
+  return fns.map((f) => `const ${f.name} = (${f.toString()});`).join("\n");
+}

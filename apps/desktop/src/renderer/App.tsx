@@ -4,10 +4,11 @@ import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import { emptyDocument, PAGE_SIZES, type ChoekayDocument, type FontRef } from "@choekay/format";
 import { count, type NormalizationChange } from "@choekay/text";
-import { fontFaceCss, fontRules, renderDocumentHtml, type FontSource } from "@choekay/render";
+import { blockCss, fontFaceCss, fontRules, mmToPx, pageGeometry, renderDocumentHtml, type FontSource, type PaginationResult } from "@choekay/render";
 import type { BundledFont, PdfOutcome } from "../shared/api";
 import { BlockAttributes, Colophon, Mantra, PageBreak, Verse, VerseLine } from "./editor/extensions";
 import { TibetanJustify } from "./editor/justify-plugin";
+import { applyLayout, LayoutRunner, Pagination } from "./editor/pagination";
 import { fromChoekay, toChoekay } from "./editor/convert";
 import { checkDocument } from "./editor/checks";
 import { Lab } from "./ui/Lab";
@@ -81,6 +82,7 @@ export function App() {
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       BlockAttributes, Verse, VerseLine, Mantra, Colophon, PageBreak,
       TibetanJustify.configure({ getDocLang: () => docRef.current.metadata.language }),
+      Pagination,
     ],
     content: fromChoekay(doc),
     editorProps: { attributes: { spellcheck: "false", class: "doc-body" } },
@@ -116,6 +118,24 @@ export function App() {
 
   const resolveFont = useCallback((ref: FontRef) => fontSources(fonts, ref), [fonts]);
   const printHtml = useCallback((d: ChoekayDocument) => renderDocumentHtml(d, { resolveFont }), [resolveFont]);
+
+  // Pagination: lay out the print HTML in a hidden frame after edits settle.
+  const [layout, setLayout] = useState<PaginationResult | null>(null);
+  const runner = useMemo(() => new LayoutRunner(), []);
+  useEffect(() => () => runner.destroy(), [runner]);
+  const editorDoc = editor?.state.doc;
+  useEffect(() => {
+    if (!editor || fonts.length === 0) return;
+    const t = setTimeout(() => {
+      const d = toChoekay(editor.getJSON(), docRef.current).doc;
+      const html = renderDocumentHtml(d, { resolveFont, scripts: false });
+      runner.request(html, mmToPx(pageGeometry(d).contentHeightMm), (r) => {
+        setLayout(r);
+        applyLayout(editor.view, r, { marginsMm: d.page.marginsMm, numbering: d.page.numbering.style, start: d.page.numbering.start });
+      });
+    }, 500);
+    return () => clearTimeout(t);
+  }, [editor, editorDoc, doc.styles, doc.page, doc.metadata.language, fonts, resolveFont, runner]);
 
   const actions = useMemo(() => ({
     new: () => load(emptyDocument("Untitled", "dz"), null),
@@ -175,8 +195,8 @@ export function App() {
   const editorCss = useMemo(() => {
     const faces: Record<string, FontSource[]> = {};
     for (const [script, ref] of Object.entries(doc.styles.fonts)) if (ref) faces[script] = fontSources(fonts, ref);
-    return fontFaceCss("Doc", faces) + "\n" + fontRules("Doc", Object.keys(faces), ".sheet .ProseMirror", doc.metadata.language);
-  }, [fonts, doc.styles.fonts, doc.metadata.language]);
+    return fontFaceCss("Doc", faces) + "\n" + fontRules("Doc", Object.keys(faces), ".sheet .ProseMirror", doc.metadata.language) + "\n" + blockCss(".sheet .ProseMirror", doc);
+  }, [fonts, doc]);
   useStyleSheet(editorCss);
 
   const update = (f: (d: ChoekayDocument) => ChoekayDocument) => {
@@ -222,7 +242,7 @@ export function App() {
           <main className="workspace">
             {editor && <Outline editor={editor} />}
             <div className="canvas">
-              <Sheet doc={doc}><EditorContent editor={editor} /></Sheet>
+              <Sheet doc={doc} layout={layout}><EditorContent editor={editor} /></Sheet>
             </div>
             <aside className="panel">
               <DocumentPanel doc={doc} fonts={fonts} update={update} />
@@ -248,21 +268,21 @@ export function App() {
   );
 }
 
-function Sheet({ doc, children }: { doc: ChoekayDocument; children: React.ReactNode }) {
-  const { page, styles } = doc;
-  const landscape = page.orientation === "landscape";
-  const w = landscape ? page.size.heightMm : page.size.widthMm;
-  const h = landscape ? page.size.widthMm : page.size.heightMm;
-  const m = page.marginsMm;
+function Sheet({ doc, layout, children }: { doc: ChoekayDocument; layout: PaginationResult | null; children: React.ReactNode }) {
+  const g = pageGeometry(doc);
+  const m = g.margins;
+  // The last page is padded to full height; earlier pages end at their page gaps.
+  const lastFill = layout ? Math.max(0, layout.contentHeightPx - (layout.usedPx[layout.usedPx.length - 1] ?? 0)) : 0;
   return (
     <div className="sheet" lang={doc.metadata.language}
       style={{
-        width: `${w}mm`, minHeight: `${h}mm`, padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
-        fontSize: `${styles.sizePt}pt`, lineHeight: styles.lineHeight,
-        // Page-height guide lines every page (content flows continuously; the PDF preview is exact).
-        backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${h}mm - 1px), #e4ddd0 calc(${h}mm - 1px), #e4ddd0 ${h}mm)`,
+        width: `${g.widthMm}mm`, minHeight: `${g.heightMm}mm`,
+        padding: `${m.top}mm ${m.right}mm calc(${m.bottom}mm + ${lastFill}px) ${m.left}mm`,
+        fontSize: `${doc.styles.sizePt}pt`, lineHeight: doc.styles.lineHeight,
+        ["--ml" as string]: `${m.left}mm`, ["--mr" as string]: `${m.right}mm`,
       }}>
       {children}
+      {layout && <div className="page-count">{layout.pages} page{layout.pages === 1 ? "" : "s"}</div>}
     </div>
   );
 }

@@ -49,7 +49,9 @@ async function renderPdf(html: string): Promise<{ pdf: Buffer; outcome: PdfOutco
       familyName: f.familyName, glyphCount: f.glyphCount, isCustomFont: f.isCustomFont, samples: f.samples,
       allowed: f.isCustomFont && allowed.has(f.familyName),
     }));
-    return { pdf: r.pdf, outcome: { fonts, fontsFailed: r.fontsFailed, ok: fonts.every((f) => f.allowed) && r.fontsFailed.length === 0 } };
+    const pages = { planned: r.layout?.pages, inPdf: r.pdfPages, oversized: r.layout?.oversized ?? [] };
+    const pagesOk = pages.planned === undefined || (pages.planned === pages.inPdf && pages.oversized.length === 0);
+    return { pdf: r.pdf, outcome: { fonts, fontsFailed: r.fontsFailed, pages, ok: fonts.every((f) => f.allowed) && r.fontsFailed.length === 0 && pagesOk } };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -209,9 +211,20 @@ export async function startApp() {
   // Development aid: screenshot the window and quit (used to verify the UI).
   const shot = arg("--screenshot");
   if (shot) {
+    win.webContents.setBackgroundThrottling(false);
+    win.show();
+    win.focus();
     const tab = arg("--tab");
     if (tab === "lab") await win.webContents.executeJavaScript(`[...document.querySelectorAll('[role=tab]')].find(b => b.textContent.includes('Lab'))?.click()`);
     await new Promise((r) => setTimeout(r, Number(arg("--wait") ?? 2500)));
+    const scroll = arg("--scroll");
+    if (scroll) {
+      const info = await win.webContents.executeJavaScript(`(() => { const c = document.querySelector('.canvas'); c.scrollTop = ${Number(scroll)}; return { top: c.scrollTop, h: c.scrollHeight, ch: c.clientHeight, gaps: document.querySelectorAll('.page-gap').length }; })()`);
+      process.stdout.write(`[screenshot] ${JSON.stringify(info)}\n`);
+      win.webContents.invalidate();
+      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 400));
+    }
     await writeFile(shot, (await win.webContents.capturePage()).toPNG());
     app.exit(0);
   }

@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import corpus from "../../../corpus/corpus.json";
 import fontsManifest from "../../../fonts/fonts.json";
 import { plainText, type ChoekayDocument } from "@choekay/format";
-import { sampleDocument } from "./sample-doc";
+import { paginationDocument, sampleDocument } from "./sample-doc";
 import { fontFaceCss, fontRules, justifyScript, renderDocumentHtml, type FontSource } from "@choekay/render";
 
 const root = join(import.meta.dir, "..");
@@ -104,7 +104,13 @@ const electronBin = (await $`bun -e "console.log(require('electron'))"`.cwd(root
 let failed = false;
 const results: Record<string, unknown> = {};
 
-async function renderAndCheck(name: string, html: string, expectedTexts: { id: string; text: string }[]) {
+/** Remove whitespace and Tibetan/Arabic digits (page numbers sit between split text in extraction). */
+const squash = (s: string, digits: boolean) => {
+  const t = s.replace(/\s+/gu, "");
+  return digits ? t.replace(/[\u0F20-\u0F29]/gu, "") : t;
+};
+
+async function renderAndCheck(name: string, html: string, expectedTexts: { id: string; text: string }[], opts: { fullText?: string } = {}) {
   const htmlPath = join(out, `${name}.html`);
   const pdfPath = join(out, `${name}.pdf`);
   await writeFile(htmlPath, html);
@@ -119,6 +125,11 @@ async function renderAndCheck(name: string, html: string, expectedTexts: { id: s
   if (foreign.length) {
     failed = true;
     for (const f of foreign) console.error(`✗ ${name}: OS fallback font ${f.familyName} drew ${f.glyphCount} glyphs, e.g. ${JSON.stringify(f.samples)}`);
+  }
+  if (meta.layout) {
+    const ok = meta.layout.pages === meta.pdfPages && meta.layout.oversized.length === 0;
+    console.log(`${ok ? "✓" : "✗"} ${name}: layout planned ${meta.layout.pages} page(s), PDF has ${meta.pdfPages}${meta.layout.oversized.length ? `, oversized blocks: ${meta.layout.oversized.join(", ")}` : ""}`);
+    if (!ok) failed = true;
   }
   if (meta.fontsFailed.length) {
     failed = true;
@@ -149,6 +160,19 @@ async function renderAndCheck(name: string, html: string, expectedTexts: { id: s
     while (lo < want.length && extracted.includes(want.slice(0, lo + 1))) lo++;
     return { id, ok: false, matchedChars: lo, of: want.length, divergesAt: want.slice(lo, lo + 6) };
   });
+  if (opts.fullText !== undefined) {
+    // Whole text, in order, exactly once: nothing lost or duplicated at page breaks.
+    const all = squash(await $`pdftotext -enc UTF-8 ${pdfPath} -`.text(), true);
+    const want = squash(opts.fullText, true);
+    const same = all === want;
+    console.log(`${same ? "✓" : "✗"} ${name}: full text extracted in order, exactly once (${want.length} chars)`);
+    if (!same) {
+      failed = true;
+      let i = 0;
+      while (i < want.length && all[i] === want[i]) i++;
+      console.error(`  first difference at ${i}: want "${want.slice(i, i + 12)}" got "${all.slice(i, i + 12)}"`);
+    }
+  }
   console.log(`${name}.pdf text round-trip (pdftotext):`);
   for (const r of report) console.log(`  ${r.ok ? "✓" : "✗"} ${r.id}${r.ok ? "" : `  matched ${r.matchedChars}/${r.of}, diverges at "${r.divergesAt}" ${[...(r.divergesAt ?? "")].map((c) => c.codePointAt(0)!.toString(16)).join(" ")}`}`);
   results[name] = { fonts: rows, noUnicode: noUnicode.map((f) => f.name), text: report };
@@ -162,6 +186,8 @@ const docTexts = doc.body.flatMap((b) => {
   return t.trim() ? [{ id: `${b.type}:${b.id.slice(0, 8)}`, text: t }] : [];
 });
 await renderAndCheck("proof-document", docHtml, docTexts);
+const pdoc = paginationDocument();
+await renderAndCheck("proof-pagination", renderDocumentHtml(pdoc, { resolveFont }), [], { fullText: plainText(pdoc) });
 await writeFile(join(out, "proof-report.json"), JSON.stringify(results, null, 2));
 console.log(`\nPDFs and screenshots in ${out}`);
 if (failed) process.exit(1);

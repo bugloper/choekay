@@ -18,7 +18,7 @@ export function PreviewModal({ outcome, onClose }: { outcome: PdfOutcome; onClos
       <div className="modal-head">
         <strong>Print preview</strong>
         <span className={outcome.ok ? "ok" : "warn"}>
-          {outcome.ok ? "Preflight passed: every glyph comes from a chosen, embeddable font." : "Preflight problem: some text was drawn with a font you did not choose."}
+          {outcome.ok ? "Preflight passed: chosen fonts only, and pages exactly as laid out." : "Preflight problem: see the details on the right."}
         </span>
         <button onClick={onClose}>Close</button>
       </div>
@@ -34,6 +34,11 @@ export function PreviewModal({ outcome, onClose }: { outcome: PdfOutcome; onClos
               </li>
             ))}
           </ul>
+          <h3>Pages</h3>
+          <p className={outcome.pages.planned === undefined || outcome.pages.planned === outcome.pages.inPdf ? "ok" : "warn"}>
+            {outcome.pages.inPdf} page(s){outcome.pages.planned !== undefined && outcome.pages.planned !== outcome.pages.inPdf ? ` — layout planned ${outcome.pages.planned}: a page overflowed` : ""}
+          </p>
+          {outcome.pages.oversized.length > 0 && <p className="warn">{outcome.pages.oversized.length} block(s) are taller than a page and cannot be split (headings, mantras, colophons, or a single verse line).</p>}
           {outcome.fontsFailed.length > 0 && <p className="warn">Fonts that failed to load: {outcome.fontsFailed.join(", ")}</p>}
           <p className="muted small">This preview is the exported PDF itself, rendered by the same engine that draws the editor.</p>
         </aside>

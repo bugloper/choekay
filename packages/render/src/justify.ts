@@ -97,9 +97,9 @@ export function justifyTibetan(root: ParentNode): number {
   return adjusted;
 }
 
-/** Inline script for print HTML: justify after fonts load, before printing. */
+/** Inline script for HTML that only needs justification (e.g. specimens). */
 export function justifyScript(): string {
-  return `<script>${measureTshegMargins.toString()};
-${justifyTibetan.toString()};
-window.__choekayReady = document.fonts.ready.then(() => justifyTibetan(document));</script>`;
+  return `<script>const ${measureTshegMargins.name} = (${measureTshegMargins.toString()});
+const ${justifyTibetan.name} = (${justifyTibetan.toString()});
+window.__choekayReady = document.fonts.ready.then(() => ${justifyTibetan.name}(document));</script>`;
 }

@@ -26,6 +26,8 @@ export interface PdfOutcome {
   path?: string;
   fonts: PreflightFont[];
   fontsFailed: string[];
+  /** Pages planned by the layout engine vs. pages in the PDF. */
+  pages: { planned?: number; inPdf: number; oversized: string[] };
   ok: boolean;
 }
 
