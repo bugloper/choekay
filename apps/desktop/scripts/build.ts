@@ -32,6 +32,16 @@ await bundle({
   naming: "fonts.mjs",
   external: ["harfbuzzjs"],
 });
+// Ship harfbuzzjs (ESM + WASM) beside fonts.mjs so packaged apps need no node_modules.
+{
+  const { realpathSync } = await import("node:fs");
+  const src = realpathSync(join(root, "../../node_modules/harfbuzzjs"));
+  const dst = join(dist, "main", "node_modules", "harfbuzzjs");
+  await mkdir(dst, { recursive: true });
+  await cp(join(src, "package.json"), join(dst, "package.json"));
+  await cp(join(src, "dist"), join(dst, "dist"), { recursive: true });
+  await cp(join(src, "LICENSE"), join(dst, "LICENSE"));
+}
 await bundle({
   entrypoints: [join(root, "src/main/preload.ts")],
   outdir: join(dist, "main"),

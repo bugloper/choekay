@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run typecheck
+      # Package the app without an installer and render real PDFs with it:
+      # checks fonts (no OS fallback) and page counts on this OS.
+      - run: bun run desktop:package --dir
+      - name: Smoke test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a bun run desktop:smoke
+      - name: Smoke test
+        if: runner.os != 'Linux'
+        run: bun run desktop:smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-pdfs-${{ matrix.os }}
+          path: apps/desktop/out/smoke/*.pdf
+          if-no-files-found: ignore

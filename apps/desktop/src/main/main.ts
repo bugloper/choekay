@@ -18,6 +18,9 @@ async function renderMode(args: string[]) {
 }
 
 const renderAt = process.argv.indexOf("--render");
+// One window per app: a second launch (e.g. double-clicking a file in
+// Explorer) hands its arguments to the running instance and exits.
+if (renderAt < 0 && !app.requestSingleInstanceLock()) app.exit(0);
 app.whenReady().then(async () => {
   if (renderAt >= 0) {
     try {
@@ -33,5 +36,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
-  if (renderAt < 0 && process.platform !== "darwin") app.quit();
+  // Quit on every platform: there is a single document window, and nothing
+  // recreates it on macOS "activate".
+  if (renderAt < 0) app.quit();
 });

@@ -179,8 +179,34 @@ function buildMenu(win: BrowserWindow) {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** A .choekay path among command-line arguments (Windows/Linux file association, "Open with"). */
+function fileArg(argv: string[]): string | undefined {
+  const skip = new Set(["--open", "--screenshot", "--tab", "--wait", "--scroll"]);
+  for (let i = argv.length - 1; i >= 1; i--) {
+    const a = argv[i]!;
+    if (a.toLowerCase().endsWith(".choekay") && !skip.has(argv[i - 1] ?? "")) return resolve(a);
+  }
+  return undefined;
+}
+
+// macOS delivers files opened from Finder as events, possibly before the window exists.
+let pendingOpen: string | undefined;
+let mainWindow: BrowserWindow | null = null;
+app.on("open-file", (e, p) => {
+  e.preventDefault();
+  if (mainWindow) mainWindow.webContents.send("open-path", p);
+  else pendingOpen = p;
+});
+
 export async function startApp() {
   registerIpc();
+  app.on("second-instance", (_e, argv) => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    const p = fileArg(argv);
+    if (p) mainWindow.webContents.send("open-path", p);
+  });
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -206,7 +232,9 @@ export async function startApp() {
     const i = process.argv.indexOf(name);
     return i >= 0 ? process.argv[i + 1] : undefined;
   };
-  const openArg = arg("--open");
+  mainWindow = win;
+  win.on("closed", () => { mainWindow = null; });
+  const openArg = arg("--open") ?? pendingOpen ?? fileArg(process.argv);
   if (openArg) win.webContents.send("open-path", resolve(openArg));
   // Development aid: screenshot the window and quit (used to verify the UI).
   const shot = arg("--screenshot");
