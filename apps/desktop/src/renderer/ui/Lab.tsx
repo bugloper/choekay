@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FileSearch, X } from "lucide-react";
 import corpus from "../../../../../corpus/corpus.json";
 import { fontFaceCss, fontRules, type FontSource } from "@choekay/render";
 import { toHex, validateTibetan } from "@choekay/text";
@@ -36,13 +37,20 @@ export function Lab({ fonts }: { fonts: BundledFont[] }) {
     : corpus.entries;
 
   return (
-    <div className="lab">
-      <div className="lab-controls">
-        <label>Size {size}pt<input type="range" min={10} max={48} value={size} onChange={(e) => setSize(Number(e.target.value))} /></label>
-        <label>Line height {lh.toFixed(2)}<input type="range" min={1} max={3} step={0.05} value={lh} onChange={(e) => setLh(Number(e.target.value))} /></label>
-        <button onClick={async () => { const r = await window.choekay.checkFontFile(); if (r) setExtra((x) => [...x, r]); }}>Check a font file…</button>
-        <textarea lang="dz" placeholder="Paste or type text to compare in every font…" value={sample} onChange={(e) => setSample(e.target.value)} />
+    <main className="lab">
+      <div className="toolbar" role="toolbar" aria-label="Typography Lab">
+        <label className="tb-range">Size <input type="range" min={10} max={48} value={size} onChange={(e) => setSize(Number(e.target.value))} /><output>{size} pt</output></label>
+        <span className="tb-sep" aria-hidden />
+        <label className="tb-range">Line spacing <input type="range" min={1} max={3} step={0.05} value={lh} onChange={(e) => setLh(Number(e.target.value))} /><output>{lh.toFixed(2)}</output></label>
+        <span className="tb-sep" aria-hidden />
+        <input className="tb-input sample" lang="dz" placeholder="Type or paste text to compare in every font…" value={sample} onChange={(e) => setSample(e.target.value)} />
+        <span className="tb-spacer" />
+        <button type="button" className="tb-btn with-label" onClick={async () => { const r = await window.choekay.checkFontFile(); if (r) setExtra((x) => [...x, r]); }}>
+          <FileSearch size={16} strokeWidth={1.75} aria-hidden /> Check a font file…
+        </button>
       </div>
+      <div className="lab-scroll">
+      <p className="lab-intro">Every reference text in every bundled font, side by side, for review with a Lopon. Click a cell to see its code points.</p>
 
       {extra.map((r) => (
         <div key={r.url} className="font-report">
@@ -69,15 +77,16 @@ export function Lab({ fonts }: { fonts: BundledFont[] }) {
           ))}
         </tbody>
       </table>
+      </div>
 
       {inspect && (
-        <div className="inspector" onClick={() => setInspect("")}>
-          <h3>Code points</h3>
+        <div className="inspector" role="dialog" aria-label="Code points">
+          <div className="inspector-head"><h3>Code points</h3><button type="button" className="notice-close" aria-label="Close" title="Close" onClick={() => setInspect("")}><X size={15} aria-hidden /></button></div>
           <p lang="bo" className="big">{inspect}</p>
           <code>{toHex(inspect)}</code>
           <ul>{validateTibetan(inspect).map((f, i) => <li key={i} className={f.severity}>{f.hex}: {f.message}</li>)}</ul>
         </div>
       )}
-    </div>
+    </main>
   );
 }

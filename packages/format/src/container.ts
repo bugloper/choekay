@@ -5,6 +5,7 @@
  *   manifest.json       format version, writer, file list with SHA-256 digests
  *   document.json       the ChoekayDocument (UTF-8 JSON)
  *   assets/…            images and other binary parts
+ *   history/<id>.json   earlier saved versions: { id, savedAt, label?, document }
  *
  * Any ZIP tool can open it and any JSON reader can read the text, so a
  * document stays readable without this application.
@@ -20,9 +21,20 @@ export interface Manifest {
   files: { path: string; sha256: string; bytes: number }[];
 }
 
+/** An earlier version of the document, kept in the file. */
+export interface Version {
+  id: string;
+  /** ISO 8601. */
+  savedAt: string;
+  label?: string;
+  document: ChoekayDocument;
+}
+
 export interface Package {
   document: ChoekayDocument;
   assets: Map<string, Uint8Array>;
+  /** Oldest first. */
+  history?: Version[];
 }
 
 async function sha256(data: Uint8Array): Promise<string> {
@@ -37,6 +49,11 @@ export async function writePackage(pkg: Package, writer: string): Promise<Uint8A
   for (const [path, data] of pkg.assets) {
     if (!path.startsWith("assets/") || path.includes("..")) throw new Error(`invalid asset path ${path}`);
     parts.set(path, data);
+  }
+  for (const v of pkg.history ?? []) {
+    if (!/^[0-9a-f-]{36}$/.test(v.id)) throw new Error(`invalid version id ${v.id}`);
+    assertDocument(v.document);
+    parts.set(`history/${v.id}.json`, strToU8(JSON.stringify(v)));
   }
   const manifest: Manifest = { mimeType: MIME_TYPE, formatVersion: FORMAT_VERSION, writer, files: [] };
   for (const [path, data] of parts) manifest.files.push({ path, sha256: await sha256(data), bytes: data.length });
@@ -69,5 +86,13 @@ export async function readPackage(bytes: Uint8Array): Promise<Package & { manife
   assertDocument(document);
   const assets = new Map<string, Uint8Array>();
   for (const [path, data] of Object.entries(files)) if (path.startsWith("assets/")) assets.set(path, data);
-  return { document, assets, manifest };
+  const history: Version[] = [];
+  for (const f of manifest.files) {
+    if (!f.path.startsWith("history/")) continue;
+    const v = JSON.parse(strFromU8(files[f.path]!)) as Version;
+    assertDocument(v.document);
+    history.push(v);
+  }
+  history.sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+  return { document, assets, history, manifest };
 }

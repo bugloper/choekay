@@ -2,13 +2,22 @@
 
 A desktop app for writing and publishing Dzongkha, Tibetan and Buddhist texts, on Windows, macOS and Linux.
 
-- **Write**: an editor with paragraphs, headings, verse, mantras, colophons and per-passage language. It shows page breaks exactly where the PDF will break.
-- **Pecha**: lays the same text out as traditional loose leaves (choe poti / དཔེ་ཆ). You set the framed sides, the lines per side, the title side and the margin label with folio numbers. You type and edit directly on the leaves: the text reflows across the sides as you write, and it is the same text as in Write.
+- **Write**: an editor with paragraphs, headings, verse, mantras, colophons and per-passage language. It shows page breaks exactly where the PDF will break, with a ruler (drag the margins), margin guides, zoom, an outline and a page list.
+- **Pecha**: lays the same text out as traditional loose leaves (choe poti / དཔེ་ཆ). You set the framed sides, the lines per side, the title side and the margin label with folio numbers. Each kind of side is built from columns (boxes, text, images) left to right, so the common designs can be made: two boxes on each side, an outer frame with the folio label between the frames, a one-line title side, and illustrated sides with deity images and captions between the text columns. Your own images are saved inside the .choekay file. You type and edit directly on the leaves: the text reflows across the sides as you write, and it is the same text as in Write.
 - **PDF export**: every font is embedded, text copies out of the PDF correctly, and a check flags any glyph drawn by an operating-system font instead of a bundled one.
 - **Text check**: finds Unicode sequences that fonts cannot render correctly. It never changes your text by itself.
+- **Find and replace**, with Replace All as one undo step.
+- **Spelling (syllable check)**: underlines Dzongkha and Tibetan syllables that are not built the usual way (prefix, superscript, root, subscript, suffix). It does not know whether a word exists, and it skips mantras and Sanskrit. Add syllables to your own dictionary. The rules still need a Lopon's review.
+- **Import**: Word (.docx) files with Unicode text (paragraphs, headings, bold/italic/underline, alignment, page breaks) and text files in Unicode or Wylie (converted with BDRC's [jsewts](https://github.com/buda-base/jsewts)). Word files in legacy (non-Unicode) Tibetan fonts such as Sambhota or TibetanMachine are detected and refused, with the fonts named: they are not converted yet.
+- **Version history**: every save keeps a version inside the .choekay file (the last 50). Compare any version with the open document and restore it.
+- **Compare copy**: open another copy of a document (for example one a colleague edited) to see what changed, paragraph by paragraph, and take over the changes you want.
 - **Open format**: `.choekay` files are a documented, versioned ZIP + JSON format ([spec](docs/format/spec-v1.md)).
 
 **Status: early preview (0.1).** The typography still has to be validated by a Dzongkha Lopon ([open questions](docs/research/lopon-review.md)). Pecha conventions are adjustable settings, not claims about any tradition.
+
+**Interface**: a ribbon like desktop word processors (File, Home, Insert, Layout, Review, View; a Pecha tab in Pecha view), Navigation and Properties panes, and a status bar with page count, view buttons and a zoom slider. Double-click a ribbon tab to collapse or pin the ribbon.
+
+**Keyboard**: ⌘1 / ⌘2 / ⌘3 switch between Write, Pecha and Typography Lab; ⌘= / ⌘- / ⌘0 / ⌘9 zoom in, out, to 100 % and to the page width; ⌘\ shows or hides the side panels; ⌘; shows or hides margin guides; ⌘⌥0–3 set Paragraph, Title and headings; ⌘⇧L / E / R / J align; ⌘F finds, ⌘⌥F replaces (Ctrl+H on Windows and Linux), ⌘G / ⌘⇧G go to the next or previous match. On Windows and Linux use Ctrl instead of ⌘ and Alt instead of ⌥.
 
 ## Install
 
@@ -50,7 +59,7 @@ bun run desktop:start     # build and run the app
 | `bun run proof:pdf` | full typography proof (needs poppler: `pdffonts`, `pdftotext`) |
 | `bun run corpus:report` | font × corpus shaping matrix |
 
-App flags for development: `--open file.choekay`, `--devtools`, `--log-console`, `--screenshot out.png [--tab pecha|lab] [--click x,y] [--keys "text{Backspace}{Cmd+Z}"]`.
+App flags for development: `--open file.choekay`, `--devtools`, `--log-console`, `--screenshot out.png [--tab write|pecha|lab] [--eval "js"] [--drag x1,y1,x2,y2 [--hold]] [--click x,y] [--keys "text{Backspace}{Cmd+Z}"]`.
 
 ### Releasing
 

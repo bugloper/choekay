@@ -69,6 +69,44 @@ export function validateDocument(input: unknown): FormatError[] {
       }
       const tt = (pe.title as J).text;
       if (typeof tt !== "string" || !isStorageForm(tt)) err("$.pecha.title.text", "must be an NFC string");
+      const mm = (v: unknown, max = 1200) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
+      const checkColumns = (list: unknown, path: string, needText: boolean) => {
+        if (!Array.isArray(list) || list.length === 0 || list.length > 24) return err(path, "must be a list of 1–24 columns");
+        list.forEach((c, i) => {
+          const q = `${path}[${i}]`;
+          if (!isObj(c)) return err(q, "not an object");
+          if (c.type === "text") { if (c.widthMm !== undefined && !mm(c.widthMm)) err(`${q}.widthMm`, "must be 0–1200"); }
+          else if (c.type === "box") { if (!mm(c.widthMm)) err(`${q}.widthMm`, "must be 0–1200"); }
+          else if (c.type === "image") {
+            if (!mm(c.widthMm)) err(`${q}.widthMm`, "must be 0–1200");
+            if (typeof c.asset !== "string" || !/^assets\/[^/]+$/.test(c.asset) || c.asset.includes("..")) err(`${q}.asset`, "must be an assets/… path");
+            if (c.caption !== undefined && (typeof c.caption !== "string" || !isStorageForm(c.caption))) err(`${q}.caption`, "must be an NFC string");
+          } else err(`${q}.type`, `unknown column type ${JSON.stringify(c.type)}`);
+        });
+        if (needText && !list.some((c) => isObj(c) && c.type === "text")) err(path, "needs at least one text column");
+      };
+      if (pe.columns !== undefined) {
+        if (!isObj(pe.columns)) err("$.pecha.columns", "must be an object");
+        else for (const k of ["title", "opening", "body"] as const) {
+          // Body sides must hold text, or the text would never be placed.
+          if (pe.columns[k] !== undefined) checkColumns(pe.columns[k], `$.pecha.columns.${k}`, k === "body");
+        }
+      }
+      if (pe.sideColumns !== undefined) {
+        if (!isObj(pe.sideColumns)) err("$.pecha.sideColumns", "must be an object");
+        else for (const [k, v] of Object.entries(pe.sideColumns)) {
+          if (!/^[1-9][0-9]{0,3}$/.test(k)) err(`$.pecha.sideColumns.${k}`, "key must be a side number");
+          checkColumns(v, `$.pecha.sideColumns.${k}`, false);
+        }
+      }
+      if (pe.outerFrame !== undefined) {
+        const o = pe.outerFrame;
+        if (!isObj(o) || (o.style !== "single" && o.style !== "double") || !mm(o.gapMm, 100)) err("$.pecha.outerFrame", "requires style single|double and gapMm 0–100");
+      }
+      const pos = (pe.marginLabel as J).position;
+      if (pos !== undefined && pos !== "box" && pos !== "margin") err("$.pecha.marginLabel.position", "must be box or margin");
+      const fr = (pe.title as J).framed;
+      if (fr !== undefined && typeof fr !== "boolean") err("$.pecha.title.framed", "must be a boolean");
     }
   }
 

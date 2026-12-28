@@ -190,3 +190,19 @@ export class LayoutRunner {
     this.frame.remove();
   }
 }
+
+/** Where each page starts in the editor document (a text position inside its first block). */
+export function pageStarts(doc: PMNode, layout: PaginationResult): number[] {
+  const starts = [doc.firstChild ? 1 : 0];
+  for (const br of layout.breaks) {
+    const b = findBlock(doc, br.blockId);
+    if (!b) continue;
+    const pos = br.at.kind === "offset" ? posAtOffset(b.node, b.pos, br.at.offset)
+      : br.at.kind === "line" ? posAtLine(b.node, b.pos, br.at.line)
+      : b.pos;
+    if (pos !== null) starts[br.page] = Math.min(doc.content.size, pos + (br.at.kind === "offset" ? 0 : 1));
+  }
+  return starts;
+}
+
+export const pageLabel = (n: number, style: PageChrome["numbering"]) => number(n, style) || String(n);

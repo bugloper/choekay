@@ -108,3 +108,14 @@ test("Tibetan number words (unverified forms, pinned)", async () => {
   expect(() => toTibetanNumberWords(0)).toThrow();
   for (let i = 1; i <= 999; i++) expect(toTibetanNumberWords(i).normalize("NFC")).toBe(toTibetanNumberWords(i));
 });
+
+test("spelling: native syllables pass, malformed ones are flagged, Sanskrit is skipped", async () => {
+  const { checkSyllable, checkSpelling } = await import("./spell");
+  const good = "བསྒྲུབས འབྲུག རྫོང ཁ དཔལ བཀྲ ཤིས སྐྱབས མཆོད བརྒྱུད དབྱངས གཡུ དགའི ཀྱི བའོ ལའང ཡིན འདི མིའི ཆོས ཞེས སངས རྒྱས བྱང ཆུབ སེམས དཔའ ཐམས ཅད མཁྱེན གསོལ འདེབས བླ མ རིན པོ ཆེ ཞྭ གྲྭ སྤྲུལ སྒྲོལ ལྷ ལྗོངས བརླབས བཟླས དམིགས རྒྱལ ཡོད མེད ཨིན བཞུགས སྐུ གསུང ཐུགས ཀླུ ཟླ རླུང སློབ བཀག སྟོང སྨྲ ལྟ རྟ ཕྲིན བརྟན".split(" ");
+  for (const w of good) expect([w, checkSyllable(w)]).toEqual([w, { ok: true }]);
+  const bad = ["ཀཀཀཀ", "ཀིུ", "སྒྲྐ", "གཀ", "ཀཔ", "དངཔ", "ཀགའི", "ཀྲྐ"];
+  for (const w of bad) expect([w, "ok" in checkSyllable(w) && (checkSyllable(w) as { ok: boolean }).ok]).toEqual([w, false]);
+  for (const w of ["པདྨ", "བཛྲ", "སིདྡྷི", "ཧཱུྃ", "ཨོཾ", "ཀྵ"]) expect([w, checkSyllable(w)]).toEqual([w, { skipped: true }]);
+  const issues = checkSpelling("བཀྲ་ཤིས་ཀཀཀཀ། hello", (s) => s === "ཤིས");
+  expect(issues.map((i) => [i.syllable, i.offset])).toEqual([["ཀཀཀཀ", 8]]);
+});

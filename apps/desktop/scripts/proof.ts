@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import corpus from "../../../corpus/corpus.json";
 import fontsManifest from "../../../fonts/fonts.json";
-import { defaultPechaLayout, plainText, type ChoekayDocument } from "@choekay/format";
+import { defaultPechaLayout, plainText, type ChoekayDocument, type PechaLayout } from "@choekay/format";
 import { paginationDocument, sampleDocument } from "./sample-doc";
 import { fontFaceCss, fontRules, justifyScript, renderDocumentHtml, renderPechaHtml, type FontSource } from "@choekay/render";
 
@@ -110,7 +110,7 @@ const squash = (s: string, digits: boolean) => {
   return digits ? t.replace(/[\u0F20-\u0F29]/gu, "") : t;
 };
 
-async function renderAndCheck(name: string, html: string, expectedTexts: { id: string; text: string }[], opts: { fullText?: string; strip?: string[] } = {}) {
+async function renderAndCheck(name: string, html: string, expectedTexts: { id: string; text: string }[], opts: { fullText?: string; strip?: string[]; raw?: boolean } = {}) {
   const htmlPath = join(out, `${name}.html`);
   const pdfPath = join(out, `${name}.pdf`);
   await writeFile(htmlPath, html);
@@ -162,7 +162,9 @@ async function renderAndCheck(name: string, html: string, expectedTexts: { id: s
   });
   if (opts.fullText !== undefined) {
     // Whole text, in order, exactly once: nothing lost or duplicated at page breaks.
-    let raw = await $`pdftotext -enc UTF-8 ${pdfPath} -`.text();
+    // raw: the PDF's drawing order. pdftotext's default reading order joins
+    // side-by-side text columns line by line, which is not the text order.
+    let raw = await (opts.raw ? $`pdftotext -raw -enc UTF-8 ${pdfPath} -` : $`pdftotext -enc UTF-8 ${pdfPath} -`).text();
     for (const x of opts.strip ?? []) raw = raw.replace(x, "");
     const all = squash(raw, true);
     const want = squash(opts.fullText, true);
@@ -197,6 +199,29 @@ await renderAndCheck("proof-pecha", renderPechaHtml(pdoc, pechaLayout, { resolve
   // The title side and the margin numbers are layout, not text: remove them before comparing.
   fullText: pechaText,
   strip: [pechaLayout.title.text],
+});
+
+// Pecha with designed sides: two boxes each side, an outer frame, the margin
+// label between the frames, and an illustrated side (image | text | image | text | image).
+// The image is a drawn test figure, not a real illustration.
+const figure = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><ellipse cx="30" cy="40" rx="27" ry="37" fill="none" stroke="#000"/><circle cx="30" cy="26" r="9" fill="none" stroke="#000"/><path d="M12 70 Q30 40 48 70Z" fill="none" stroke="#000"/></svg>').toString("base64")}`;
+const designed: PechaLayout = structuredClone(pechaLayout);
+const cols = (wide: number, narrow: number) => [
+  { type: "box" as const, widthMm: wide }, { type: "box" as const, widthMm: narrow }, { type: "text" as const },
+  { type: "box" as const, widthMm: narrow }, { type: "box" as const, widthMm: wide },
+];
+designed.columns = { title: cols(40, 12), opening: cols(40, 12), body: cols(40, 12) };
+designed.outerFrame = { style: "single", gapMm: 6 };
+designed.marginLabel.position = "margin";
+designed.title.framed = false;
+designed.title.lines = 1;
+const captions = ["ལྷ་དང་པོ།", "ལྷ་གཉིས་པ།", "ལྷ་གསུམ་པ།"];
+const img = (i: number) => ({ type: "image" as const, widthMm: 42, asset: `assets/fig${i}.svg`, caption: captions[i] });
+designed.sideColumns = { "3": [img(0), { type: "box", widthMm: 8 }, { type: "text" }, img(1), { type: "box", widthMm: 8 }, { type: "text" }, { type: "box", widthMm: 8 }, img(2)] };
+await renderAndCheck("proof-pecha-designed", renderPechaHtml(pdoc, designed, { resolveFont, images: { "assets/fig0.svg": figure, "assets/fig1.svg": figure, "assets/fig2.svg": figure } }), [], {
+  fullText: pechaText,
+  strip: [designed.title.text, ...captions],
+  raw: true,
 });
 
 await writeFile(join(out, "proof-report.json"), JSON.stringify(results, null, 2));

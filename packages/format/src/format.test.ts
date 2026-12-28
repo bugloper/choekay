@@ -100,3 +100,82 @@ test("pecha layout: validated, round-trips through the container", async () => {
   expect(paths).toContain("$.pecha.body.lines");
   expect(paths).toContain("$.pecha.marginLabel.text");
 });
+
+test("pecha columns and images: validated, assets listed, round-trip", async () => {
+  const { defaultPechaLayout, emptyDocument, pechaColumns, referencedAssets, validateDocument, writePackage, readPackage } = await import("./index");
+  const d = emptyDocument("t", "bo");
+  d.pecha = defaultPechaLayout("t");
+  // Default columns follow the legacy box widths.
+  expect(pechaColumns(d.pecha, "opening")).toEqual([{ type: "box", widthMm: 70 }, { type: "text" }, { type: "box", widthMm: 70 }]);
+  d.pecha.columns = { body: [{ type: "box", widthMm: 40 }, { type: "box", widthMm: 12 }, { type: "text" }, { type: "box", widthMm: 12 }, { type: "box", widthMm: 40 }] };
+  d.pecha.sideColumns = { "3": [{ type: "image", widthMm: 40, asset: "assets/a.png", caption: "རྡོ་རྗེ་སེམས་དཔའ།" }, { type: "text" }, { type: "image", widthMm: 40, asset: "assets/b.jpg" }] };
+  d.pecha.outerFrame = { style: "single", gapMm: 6 };
+  d.pecha.marginLabel.position = "margin";
+  d.pecha.title.framed = false;
+  expect(validateDocument(d)).toEqual([]);
+  expect([...referencedAssets(d)].sort()).toEqual(["assets/a.png", "assets/b.jpg"]);
+  const img = new Uint8Array([137, 80, 78, 71]);
+  const back = await readPackage(await writePackage({ document: d, assets: new Map([["assets/a.png", img], ["assets/b.jpg", img]]) }, "test"));
+  expect(back.document.pecha).toEqual(d.pecha);
+  expect(back.assets.get("assets/a.png")).toEqual(img);
+
+  const bad = structuredClone(d);
+  bad.pecha!.columns!.body = [{ type: "box", widthMm: 10 }];
+  bad.pecha!.sideColumns = { "0": [{ type: "image", widthMm: 10, asset: "../x.png" }] };
+  const paths = validateDocument(bad).map((e) => e.path);
+  expect(paths).toContain("$.pecha.columns.body");
+  expect(paths).toContain("$.pecha.sideColumns.0");
+  expect(paths).toContain("$.pecha.sideColumns.0[0].asset");
+});
+
+test("docx import: headings, marks, alignment, breaks; legacy fonts refused", async () => {
+  const { zipSync, strToU8 } = await import("fflate");
+  const { importDocx } = await import("./index");
+  const docx = (body: string) => zipSync({
+    "[Content_Types].xml": strToU8("<Types/>"),
+    "word/styles.xml": strToU8('<w:styles><w:style w:type="paragraph" w:styleId="Berschrift1"><w:name w:val="heading 1"/></w:style><w:style w:type="paragraph" w:styleId="Titel"><w:name w:val="Title"/></w:style></w:styles>'),
+    "docProps/core.xml": strToU8("<cp:coreProperties><dc:title>བཀྲ་ཤིས།</dc:title></cp:coreProperties>"),
+    "word/document.xml": strToU8(`<w:document><w:body>${body}</w:body></w:document>`),
+  });
+  const r = importDocx(docx(
+    '<w:p><w:pPr><w:pStyle w:val="Titel"/><w:jc w:val="center"/></w:pPr><w:r><w:t>ཚིག་བདུན།</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:pStyle w:val="Berschrift1"/></w:pPr><w:r><w:t>ལེའུ་དང་པོ།</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:rPr><w:b/><w:i w:val="0"/></w:rPr><w:t xml:space="preserve">bold </w:t></w:r><w:r><w:t>plain &amp; more</w:t><w:br/><w:t>line two</w:t><w:br w:type="page"/><w:t>after break</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:drawing/></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:r><w:t>\u0F40\u0F7A\u0F71</w:t></w:r></w:p>',
+  ), "file", "bo");
+  const d = r.document!;
+  expect(d.metadata.title).toBe("བཀྲ་ཤིས།");
+  expect(d.body.map((b) => b.type)).toEqual(["heading", "heading", "paragraph", "pageBreak", "paragraph", "paragraph"]);
+  expect(d.body[0]).toMatchObject({ level: 1, align: "center", content: [{ text: "ཚིག་བདུན།" }] });
+  expect(d.body[1]).toMatchObject({ level: 2 });
+  expect(d.body[2]).toMatchObject({ content: [{ text: "bold ", marks: [{ type: "bold" }] }, { text: "plain & more" }, { type: "hardBreak" }, { text: "line two" }] });
+  expect(d.body[4]).toMatchObject({ content: [{ text: "after break" }] });
+  expect(d.body[5]).toMatchObject({ content: [{ text: "\u0F40\u0F71\u0F7A" }] }); // stored as NFC
+  expect(r.normalized).toBe(1);
+  expect(r.notImported).toEqual(["1 image"]);
+
+  const legacy = importDocx(docx('<w:p><w:r><w:rPr><w:rFonts w:ascii="Sambhota Dhoeb" w:hAnsi="Sambhota Dhoeb"/></w:rPr><w:t>aAEsTak</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Microsoft Himalaya"/></w:rPr><w:t>abc</w:t></w:r></w:p>'), "f", "bo");
+  expect(legacy.document).toBeNull();
+  expect(legacy.legacyFonts).toEqual([{ font: "Sambhota Dhoeb", chars: 7 }]);
+});
+
+test("history round-trips; diff matches blocks by id and merges chosen changes", async () => {
+  const { emptyDocument, writePackage, readPackage, diffDocuments, applyChanges, newId } = await import("./index");
+  const a = emptyDocument("t", "bo");
+  const p = (text: string, id = newId()) => ({ type: "paragraph" as const, id, content: [{ type: "text" as const, text }] });
+  const ids = [newId(), newId(), newId()];
+  a.body = [p("བཀྲ་ཤིས་བདེ་ལེགས།", ids[0]), p("སྐྱབས་སུ་མཆི།", ids[1]), p("delete me", ids[2])];
+  const b = structuredClone(a);
+  b.body = [p("བཀྲ་ཤིས་བདེ་ལེགས་ཕུན་སུམ་ཚོགས།", ids[0]), p("སྐྱབས་སུ་མཆི།", ids[1]), p("new block")];
+  const back = await readPackage(await writePackage({ document: b, assets: new Map(), history: [{ id: newId(), savedAt: "2026-01-01T00:00:00Z", label: "first", document: a }] }, "t"));
+  expect(back.history!.map((v) => v.label)).toEqual(["first"]);
+  expect(back.history![0]!.document.body).toEqual(a.body);
+
+  const d = diffDocuments(a, b);
+  expect(d.map((c) => c.kind)).toEqual(["changed", "same", "removed", "added"]);
+  const changed = d[0] as { parts: { kind: string; text: string }[] };
+  expect(changed.parts.filter((x) => x.kind !== "same").map((x) => [x.kind, x.text])).toEqual([["added", "་ཕུན་སུམ་ཚོགས"]]);
+  // Take the edit to block 1 and the new block, keep the deleted block.
+  const merged = applyChanges(d, [true, false, true]);
+  expect(merged.map((x) => (x as { content: { text: string }[] }).content[0]!.text)).toEqual(["བཀྲ་ཤིས་བདེ་ལེགས་ཕུན་སུམ་ཚོགས།", "སྐྱབས་སུ་མཆི།", "delete me", "new block"]);
+});

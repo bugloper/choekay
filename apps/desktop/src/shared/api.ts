@@ -1,5 +1,5 @@
 /** The narrow API the preload script exposes to the renderer as window.choekay. */
-import type { ChoekayDocument } from "@choekay/format";
+import type { ChoekayDocument, Version } from "@choekay/format";
 
 export interface BundledFont {
   id: string;
@@ -45,9 +45,14 @@ export interface FontCheckReport {
   rows: FontCheckRow[];
 }
 
+/** Images and other binary parts of a document, by package path ("assets/…"). */
+export type Assets = Record<string, Uint8Array>;
+
 export interface OpenResult {
   path: string;
   document: ChoekayDocument;
+  assets: Assets;
+  history: Version[];
 }
 
 export type UpdateState =
@@ -58,14 +63,25 @@ export type UpdateState =
   | { kind: "error"; current: string; message: string };
 
 export interface ChoekayApi {
+  /** The operating system (window chrome differs on macOS). */
+  platform: string;
   fonts(): Promise<BundledFont[]>;
   open(): Promise<OpenResult | null>;
   openPath(path: string): Promise<OpenResult>;
   onOpenPath(cb: (path: string) => void): void;
-  save(doc: ChoekayDocument, path: string | null): Promise<string | null>;
-  autosave(doc: ChoekayDocument): Promise<void>;
+  /** Only the assets the document uses are written. */
+  save(doc: ChoekayDocument, assets: Assets, history: Version[], path: string | null): Promise<string | null>;
+  autosave(doc: ChoekayDocument, assets: Assets, history: Version[]): Promise<void>;
   recoverable(): Promise<{ title: string; modified: string; id: string }[]>;
-  recover(id: string): Promise<ChoekayDocument | null>;
+  recover(id: string): Promise<Omit<OpenResult, "path"> | null>;
+  /** Choose a Word (.docx) or text (.txt) file to import. */
+  pickImport(): Promise<{ name: string; ext: "docx" | "txt"; bytes: Uint8Array } | null>;
+  /** Choose another copy of a document, to compare with the open one. */
+  openCopy(): Promise<OpenResult | null>;
+  /** Clipboard command on the focused element (as the Edit menu does). */
+  edit(command: "cut" | "copy" | "paste"): Promise<void>;
+  /** Choose a PNG, JPEG or SVG image. */
+  pickImage(): Promise<{ ext: string; bytes: Uint8Array } | null>;
   previewPdf(html: string): Promise<PdfOutcome>;
   exportPdf(html: string, suggestedName: string): Promise<PdfOutcome | null>;
   checkFontFile(): Promise<FontCheckReport | null>;

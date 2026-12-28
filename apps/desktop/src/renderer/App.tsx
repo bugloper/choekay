@@ -1,21 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import { FlaskConical, Minus, PenLine, Plus, Redo2, RefreshCw, RotateCcw, Save, ScrollText, Undo2, X } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
-import { emptyDocument, PAGE_SIZES, type ChoekayDocument, type FontRef } from "@choekay/format";
+import { emptyDocument, importDocx, newId, PAGE_SIZES, type Block, type ChoekayDocument, type FontRef, type Version } from "@choekay/format";
 import { count, type NormalizationChange } from "@choekay/text";
-import { blockCss, fontFaceCss, fontRules, mmToPx, pageGeometry, renderDocumentHtml, type FontSource, type PaginationResult } from "@choekay/render";
-import type { BundledFont, PdfOutcome, UpdateState } from "../shared/api";
+import { blockCss, fontFaceCss, fontRules, mmToPx, pageGeometry, renderDocumentHtml, renderPechaHtml, type FontSource, type PaginationResult } from "@choekay/render";
+import type { Assets, BundledFont, PdfOutcome, UpdateState } from "../shared/api";
 import { BlockAttributes, Colophon, Mantra, PageBreak, Verse, VerseLine } from "./editor/extensions";
 import { TibetanJustify } from "./editor/justify-plugin";
 import { applyLayout, LayoutRunner, Pagination } from "./editor/pagination";
 import { fromChoekay, toChoekay } from "./editor/convert";
-import { checkDocument } from "./editor/checks";
 import { Lab } from "./ui/Lab";
 import { PechaStudio } from "./ui/PechaStudio";
 import { PreviewModal } from "./ui/PreviewModal";
+import { store, stepZoom, stored, Tabs, tip, type Zoom } from "./ui/chrome";
+import { Ribbon } from "./ui/Ribbon";
+import { FindBar } from "./ui/FindBar";
+import { CompareModal } from "./ui/Compare";
+import { ImportDialog, type ImportPending } from "./ui/ImportDialog";
+import { HistoryPanel, SpellingPanel, useSpelling } from "./ui/Proofing";
+import { Find, findState, step } from "./editor/find";
+import { addToDictionary, Spelling, spellKey } from "./editor/spell";
+import { Ruler } from "./ui/Ruler";
+import { ChecksPanel, FormatPanel, Outline, PagePanel, PagesList, useFindings } from "./ui/WritePanels";
 
 const api = window.choekay;
+const MAX_VERSIONS = 50;
+
+/** History with d added as the newest version (unless it equals the newest). */
+function withVersion(h: Version[], d: ChoekayDocument): Version[] {
+  const key = (x: ChoekayDocument) => JSON.stringify({ ...x, metadata: { ...x.metadata, modified: "" } });
+  const last = h[h.length - 1];
+  if (last && key(last.document) === key(d)) return h;
+  return [...h, { id: newId(), savedAt: new Date().toISOString(), document: d }].slice(-MAX_VERSIONS);
+}
+const mac = api.platform === "darwin";
 const AUTOSAVE_MS = 4000;
 
 export const LANGUAGES: { tag: string; label: string }[] = [
@@ -46,12 +66,27 @@ export function App() {
   const [mode, setMode] = useState<"write" | "pecha" | "lab">("write");
   const [doc, setDoc] = useState<ChoekayDocument>(() => emptyDocument("Untitled", "dz"));
   const [path, setPath] = useState<string | null>(null);
+  const [assets, setAssets] = useState<Assets>({});
+  const [history, setHistory] = useState<Version[]>([]);
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const [spellOn, setSpellOn] = useState(() => stored("spelling", true));
+  const spellOnRef = useRef(spellOn);
+  spellOnRef.current = spellOn;
+  const assetsRef = useRef(assets);
+  assetsRef.current = assets;
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState("");
   const [normalized, setNormalized] = useState<NormalizationChange[]>([]);
   const [preview, setPreview] = useState<PdfOutcome | null>(null);
+  const [importPending, setImportPending] = useState<ImportPending | null>(null);
+  const [compare, setCompare] = useState<{ other: ChoekayDocument; label: string; merge: boolean; base?: ChoekayDocument } | null>(null);
+  const [find, setFind] = useState<"find" | "replace" | null>(null);
+  const [spellMenu, setSpellMenu] = useState<{ x: number; y: number; syllable: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [recoverable, setRecoverable] = useState<{ id: string; title: string; modified: string }[]>([]);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const docRef = useRef(doc);
   docRef.current = doc;
   const dirtyRef = useRef(dirty);
@@ -67,7 +102,7 @@ export function App() {
     api.onOpenPath(async (p) => {
       try {
         const r = await api.openPath(p);
-        loadRef.current(r.document, r.path);
+        loadRef.current(r.document, r.path, r.assets, r.history);
         setRecoverable([]);
       } catch (e) {
         setStatus(`Could not open ${p}: ${e instanceof Error ? e.message : e}`);
@@ -85,14 +120,15 @@ export function App() {
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       BlockAttributes, Verse, VerseLine, Mantra, Colophon, PageBreak,
       TibetanJustify.configure({ getDocLang: () => docRef.current.metadata.language }),
-      Pagination,
+      Pagination, Find,
+      Spelling.configure({ getDocLang: () => docRef.current.metadata.language, enabled: () => spellOnRef.current }),
     ],
     content: fromChoekay(doc),
     editorProps: { attributes: { spellcheck: "false", class: "doc-body" } },
     onUpdate: () => setDirty(true),
   });
 
-  const loadRef = useRef<(d: ChoekayDocument, p: string | null) => void>(() => {});
+  const loadRef = useRef<(d: ChoekayDocument, p: string | null, a?: Assets, h?: Version[]) => void>(() => {});
   /** Current editor content as a Choekay document (normalized, with a report). */
   const snapshot = useCallback((): ChoekayDocument => {
     if (!editor) return docRef.current;
@@ -101,8 +137,10 @@ export function App() {
     return d;
   }, [editor]);
 
-  const load = useCallback((d: ChoekayDocument, p: string | null) => {
+  const load = useCallback((d: ChoekayDocument, p: string | null, a: Assets = {}, h: Version[] = []) => {
     setDoc(d);
+    setAssets(a);
+    setHistory(h);
     setPath(p);
     setDirty(false);
     setNormalized([]);
@@ -115,12 +153,32 @@ export function App() {
   useEffect(() => {
     if (!dirty) return;
     const t = setTimeout(() => {
-      api.autosave(snapshot()).then(() => setStatus(`Autosaved ${new Date().toLocaleTimeString()}`), (e) => setStatus(`Autosave failed: ${e}`));
+      api.autosave(snapshot(), assetsRef.current, historyRef.current).then(() => setStatus(`Autosaved ${new Date().toLocaleTimeString()}`), (e) => setStatus(`Autosave failed: ${e}`));
     }, AUTOSAVE_MS);
     return () => clearTimeout(t);
   }, [dirty, snapshot, editor?.state.doc]);
 
   const resolveFont = useCallback((ref: FontRef) => fontSources(fonts, ref), [fonts]);
+  // Images as data: URLs, so the preview frame and the print file need no file access.
+  const images = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [p, bytes] of Object.entries(assets)) {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const ext = p.split(".").pop();
+      out[p] = `data:${ext === "svg" ? "image/svg+xml" : ext === "png" ? "image/png" : "image/jpeg"};base64,${btoa(bin)}`;
+    }
+    return out;
+  }, [assets]);
+  /** Choose an image and add it to the document's assets; returns its package path. */
+  const addImage = useCallback(async () => {
+    const r = await api.pickImage();
+    if (!r) return null;
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", r.bytes as Uint8Array<ArrayBuffer>));
+    const name = `assets/${Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("")}.${r.ext}`;
+    setAssets((a) => ({ ...a, [name]: r.bytes }));
+    return name;
+  }, []);
   const printHtml = useCallback((d: ChoekayDocument) => renderDocumentHtml(d, { resolveFont }), [resolveFont]);
 
   // Pagination: lay out the print HTML in a hidden frame after edits settle.
@@ -146,15 +204,17 @@ export function App() {
     open: async () => {
       try {
         const r = await api.open();
-        if (r) load(r.document, r.path);
+        if (r) load(r.document, r.path, r.assets, r.history);
       } catch (e) {
         setStatus(`Could not open: ${e instanceof Error ? e.message : e}`);
       }
     },
     save: async (as = false) => {
       const d = snapshot();
-      const p = await api.save(d, as ? null : path);
+      const h = withVersion(historyRef.current, d);
+      const p = await api.save(d, assetsRef.current, h, as ? null : path);
       if (p) {
+        setHistory(h);
         setDoc(d);
         setPath(p);
         setDirty(false);
@@ -165,24 +225,8 @@ export function App() {
     preview: async () => {
       setBusy(true);
       try {
-        setPreview(await api.previewPdf(printHtml(snapshot())));
-      } finally {
-        setBusy(false);
-      }
-    },
-    previewHtml: async (html: string) => {
-      setBusy(true);
-      try {
-        setPreview(await api.previewPdf(html));
-      } finally {
-        setBusy(false);
-      }
-    },
-    exportHtml: async (html: string, name: string) => {
-      setBusy(true);
-      try {
-        const r = await api.exportPdf(html, name);
-        if (r) setStatus(r.ok ? `PDF exported: ${r.path}` : `PDF exported with problems — open Print Preview for details: ${r.path}`);
+        const d = snapshot();
+        setPreview(await api.previewPdf(modeRef.current === "pecha" && d.pecha ? renderPechaHtml(d, d.pecha, { resolveFont, scripts: true, images }) : printHtml(d)));
       } finally {
         setBusy(false);
       }
@@ -191,17 +235,49 @@ export function App() {
       setBusy(true);
       try {
         const d = snapshot();
-        const r = await api.exportPdf(printHtml(d), d.metadata.title);
+        const pecha = modeRef.current === "pecha" && d.pecha;
+        const r = await api.exportPdf(pecha ? renderPechaHtml(d, d.pecha!, { resolveFont, scripts: true, images }) : printHtml(d), pecha ? `${d.metadata.title} pecha` : d.metadata.title);
         if (r) setStatus(r.ok ? `PDF exported: ${r.path}` : `PDF exported with font problems — open Print Preview for details: ${r.path}`);
       } finally {
         setBusy(false);
       }
     },
-  }), [load, snapshot, path, printHtml]);
+    importFile: async () => {
+      const r = await api.pickImport();
+      if (!r) return;
+      if (dirtyRef.current && !confirm("Importing opens the file as a new document. The open document has unsaved changes. Continue?")) return;
+      if (r.ext === "txt") {
+        setImportPending({ kind: "text", name: r.name, text: new TextDecoder().decode(r.bytes) });
+        return;
+      }
+      try {
+        const res = importDocx(r.bytes, r.name, docRef.current.metadata.language);
+        if (!res.document) {
+          setImportPending({ kind: "legacy", name: r.name, fonts: res.legacyFonts });
+          return;
+        }
+        load(res.document, null);
+        setDirty(true);
+        setStatus(`Imported ${r.name}.docx${res.notImported.length ? ` · not imported: ${res.notImported.join(", ")}` : ""}${res.normalized ? ` · ${res.normalized} text run(s) stored in canonical Unicode order (same text)` : ""}`);
+      } catch (e) {
+        setStatus(`Could not import ${r.name}: ${e instanceof Error ? e.message : e}`);
+      }
+    },
+    compareCopy: async () => {
+      try {
+        const r = await api.openCopy();
+        if (r) setCompare({ other: r.document, label: `“${r.path.split(/[\\/]/).pop()}”`, merge: true });
+      } catch (e) {
+        setStatus(`Could not open the copy: ${e instanceof Error ? e.message : e}`);
+      }
+    },
+  }), [load, snapshot, path, printHtml, resolveFont, images]);
 
   useEffect(() => {
     api.onMenu((a) => {
       const act = actionsRef.current;
+      if (a === "import") act.importFile();
+      if (a === "compareCopy") act.compareCopy();
       if (a === "new") act.new();
       if (a === "open") act.open();
       if (a === "save") act.save();
@@ -231,283 +307,315 @@ export function App() {
     setDirty(true);
   };
 
+  // Workspace: panels, zoom, guides (remembered between sessions).
+  const [leftOpen, setLeftOpen] = useState(() => stored("leftOpen", window.innerWidth >= 1280));
+  const [rightOpen, setRightOpen] = useState(() => stored("rightOpen", window.innerWidth >= 1100));
+  const [leftTab, setLeftTab] = useState<"outline" | "pages">(() => stored("leftTab", "outline"));
+  const [rightTab, setRightTab] = useState<"format" | "page" | "check" | "history">(() => stored("rightTab", "format"));
+  const [guides, setGuides] = useState(() => stored("guides", true));
+  const [ruler, setRuler] = useState(() => stored("ruler", true));
+  const [ribbonCollapsed, setRibbonCollapsed] = useState(() => stored("ribbonCollapsed", false));
+  const [writeZoom, setWriteZoom] = useState<Zoom>(() => stored("writeZoom", 1));
+  const [pechaZoom, setPechaZoom] = useState<Zoom>(() => stored("pechaZoom", "fit"));
+  const [pechaEffective, setPechaEffective] = useState(1);
+  const [pechaStats, setPechaStats] = useState("");
+  useEffect(() => store("leftOpen", leftOpen), [leftOpen]);
+  useEffect(() => store("rightOpen", rightOpen), [rightOpen]);
+  useEffect(() => store("leftTab", leftTab), [leftTab]);
+  useEffect(() => store("rightTab", rightTab), [rightTab]);
+  useEffect(() => store("guides", guides), [guides]);
+  useEffect(() => store("ruler", ruler), [ruler]);
+  useEffect(() => {
+    store("spelling", spellOn);
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta(spellKey, true));
+  }, [spellOn, editor]);
+  useEffect(() => store("ribbonCollapsed", ribbonCollapsed), [ribbonCollapsed]);
+  useEffect(() => store("writeZoom", writeZoom), [writeZoom]);
+  useEffect(() => store("pechaZoom", pechaZoom), [pechaZoom]);
+
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [canvasWidth, setCanvasWidth] = useState(0);
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCanvasWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mode]);
+  const sheetPx = mmToPx(pageGeometry(doc).widthMm);
+  const fitZoom = canvasWidth ? Math.max(0.25, Math.min(3, (canvasWidth - 80) / sheetPx)) : 1;
+  const zoom = writeZoom === "fit" ? Math.round(fitZoom * 100) / 100 : writeZoom;
+
+  // The page in the middle of the view, for the status bar and the pages list.
+  const [currentPage, setCurrentPage] = useState(1);
+  const findPage = useCallback(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const mid = el.getBoundingClientRect().top + el.clientHeight * 0.4;
+    let n = 1;
+    for (const g of Array.from(el.querySelectorAll(".page-gap .pg-desk"))) if (g.getBoundingClientRect().top < mid) n++;
+    setCurrentPage(n);
+  }, []);
+  useEffect(findPage, [layout, zoom, findPage]);
+
+  const zoomBy = (how: "in" | "out" | "reset" | "fit") => {
+    const [z, set, eff] = modeRef.current === "pecha" ? [pechaZoomRef.current, setPechaZoom, pechaEffectiveRef.current] : [writeZoomRef.current, setWriteZoom, zoomRef.current];
+    void z;
+    if (how === "fit") set("fit");
+    else if (how === "reset") set(1);
+    else set(stepZoom(eff, how === "in" ? 1 : -1));
+  };
+  const writeZoomRef = useRef(writeZoom);
+  writeZoomRef.current = writeZoom;
+  const pechaZoomRef = useRef(pechaZoom);
+  pechaZoomRef.current = pechaZoom;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const pechaEffectiveRef = useRef(pechaEffective);
+  pechaEffectiveRef.current = pechaEffective;
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
+  const panelsRef = useRef({ leftOpen, rightOpen });
+  panelsRef.current = { leftOpen, rightOpen };
+
+  useEffect(() => {
+    api.onMenu((a) => {
+      if (a.startsWith("mode:")) setMode(a.slice(5) as typeof mode);
+      if (a === "zoomIn") zoomBy("in");
+      if (a === "zoomOut") zoomBy("out");
+      if (a === "zoomReset") zoomBy("reset");
+      if (a === "zoomFit") zoomBy("fit");
+      if (a === "guides") setGuides((g) => !g);
+      if (a === "find" || a === "replace") { setMode("write"); setFind(a); }
+      if ((a === "findNext" || a === "findPrev") && editorRef.current) {
+        if (findState(editorRef.current.state).query) step(editorRef.current.view, a === "findNext" ? 1 : -1);
+        else setFind("find");
+      }
+      if (a === "history") { setMode("write"); setRightOpen(true); setRightTab("history"); }
+      if (a === "panels") {
+        const anyOpen = panelsRef.current.leftOpen || panelsRef.current.rightOpen;
+        setLeftOpen(!anyOpen);
+        setRightOpen(!anyOpen);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const findings = editor ? <FindingsBadge editor={editor} /> : null;
+  const saveState = !path ? "Not saved yet" : dirty ? "Unsaved changes" : "Saved";
+  const openPane = (t: "format" | "page" | "check" | "history") => { setRightOpen(true); setRightTab(t); };
+  const zoomPct = Math.round((mode === "pecha" ? pechaEffective : zoom) * 100);
+  const setZoomPct = (pct: number) => (mode === "pecha" ? setPechaZoom : setWriteZoom)(Math.max(0.25, Math.min(2, pct / 100)));
+  const spelling = useSpelling(editor, doc.metadata.language, spellOn);
+  /** Replace the editor's blocks as one undoable edit (merge, restore). */
+  const replaceBody = (body: Block[]) => {
+    if (!editor) return;
+    editor.chain().focus().setContent(fromChoekay({ ...snapshot(), body })).run();
+    setDirty(true);
+  };
+  const restoreVersion = (v: Version) => {
+    const cur = snapshot();
+    // Keep the state being replaced, so restoring can itself be undone from history.
+    setHistory((h) => [...h, { id: newId(), savedAt: new Date().toISOString(), label: "Before restoring", document: cur }].slice(-MAX_VERSIONS));
+    update(() => ({ ...v.document, id: cur.id, metadata: { ...v.document.metadata, modified: new Date().toISOString() } }));
+    editor?.chain().focus().setContent(fromChoekay(v.document)).run();
+    setStatus(`Restored the version from ${new Date(v.savedAt).toLocaleString()}`);
+  };
+  const langLabel = LANGUAGES.find((l) => l.tag === doc.metadata.language)?.label ?? doc.metadata.language;
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand"><span className="brand-tib" lang="bo">ཆོས་སྐད།</span> Choekay</div>
-        <input className="title-input" value={doc.metadata.title} aria-label="Document title"
-          onChange={(e) => update((d) => ({ ...d, metadata: { ...d.metadata, title: e.target.value } }))} />
-        <nav className="tabs" role="tablist">
-          <button role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>Write</button>
-          <button role="tab" aria-selected={mode === "pecha"} onClick={() => setMode("pecha")} title="Traditional loose-leaf layout (choe poti)">Pecha</button>
-          <button role="tab" aria-selected={mode === "lab"} onClick={() => setMode("lab")}>Typography Lab</button>
-        </nav>
-        <div className="actions">
-          <button onClick={actions.open} title="Open (⌘O)">Open</button>
-          <button onClick={() => actions.save()} title="Save (⌘S)">Save{dirty ? " •" : ""}</button>
-          <button onClick={actions.preview} disabled={busy} title="Print preview (⌘P)">Preview</button>
-          <button className="primary" onClick={actions.exportPdf} disabled={busy} title="Export PDF (⌘E)">Export PDF</button>
+    <div className={`app${mac ? " mac" : ""}`}>
+      <header className="titlebar">
+        <div className="qat" role="toolbar" aria-label="Quick access">
+          <span className="app-mark" lang="bo" aria-hidden>ཆོས</span>
+          <button type="button" className="qat-btn" title={tip("Save", "Mod+S")} aria-label="Save" onClick={() => actions.save()}><Save size={16} strokeWidth={1.75} /></button>
+          {editor && <QuickUndo editor={editor} enabled={mode === "write"} />}
         </div>
+        <div className="title-center">
+          <input className="title-input" value={doc.metadata.title} aria-label="Document title" spellCheck={false}
+            style={{ width: `${Math.max(6, Math.min(48, doc.metadata.title.length + 1))}ch` }}
+            onChange={(e) => update((d) => ({ ...d, metadata: { ...d.metadata, title: e.target.value } }))} />
+          <span className="title-app">— Choekay</span>
+          <span className={`save-state${dirty ? " dirty" : ""}`} title={path ?? undefined}>{saveState}</span>
+        </div>
+        <div className="title-right" />
       </header>
+
+      <Ribbon mode={mode} setMode={setMode} editor={editor} doc={doc} fonts={fonts} update={update} busy={busy} actions={actions}
+        zoomBy={zoomBy} leftOpen={leftOpen} setLeftOpen={setLeftOpen} rightOpen={rightOpen} setRightOpen={setRightOpen} openPane={openPane}
+        guides={guides} setGuides={setGuides} ruler={ruler} setRuler={setRuler}
+        collapsed={ribbonCollapsed} setCollapsed={setRibbonCollapsed}
+        onFind={(r) => setFind(r ? "replace" : "find")} spellOn={spellOn} setSpellOn={setSpellOn} spellCount={spelling.length} />
 
       <UpdateBanner saveFirst={async () => !dirtyRef.current || await actionsRef.current.save()} />
 
       {recoverable.length > 0 && mode === "write" && (
-        <div className="banner">
-          Unsaved work from an earlier session:
+        <div className="notice" role="status">
+          <RotateCcw size={15} strokeWidth={1.75} aria-hidden />
+          <span>Unsaved work from an earlier session:</span>
           {recoverable.slice(0, 3).map((r) => (
-            <button key={r.id} onClick={async () => { const d = await api.recover(r.id); if (d) load(d, null); setRecoverable([]); }}>
+            <button key={r.id} type="button" className="link" onClick={async () => { const d = await api.recover(r.id); if (d) load(d.document, null, d.assets, d.history); setRecoverable([]); }}>
               Recover “{r.title}” ({new Date(r.modified).toLocaleString()})
             </button>
           ))}
-          <button className="ghost" onClick={() => setRecoverable([])}>Dismiss</button>
+          <button type="button" className="notice-close" aria-label="Dismiss" title="Dismiss" onClick={() => setRecoverable([])}><X size={15} aria-hidden /></button>
         </div>
       )}
 
       {mode === "lab" ? (
         <Lab fonts={fonts} />
       ) : mode === "pecha" ? (
-        <PechaStudio doc={doc} editor={editor} snapshot={snapshot} resolveFont={resolveFont} busy={busy}
+        <PechaStudio doc={doc} editor={editor} snapshot={snapshot} resolveFont={resolveFont} images={images} addImage={addImage}
           setPecha={(pe) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; })}
-          onPreviewPdf={actions.previewHtml} onExportPdf={actions.exportHtml} onEditText={editText} />
+          settingsOpen={leftOpen} onCloseSettings={() => setLeftOpen(false)} zoom={pechaZoom} onEffectiveZoom={setPechaEffective} onStats={setPechaStats} />
       ) : (
-        <>
-          {editor && <Toolbar editor={editor} />}
-          <main className="workspace">
-            {editor && <Outline editor={editor} />}
-            <div className="canvas">
-              <Sheet doc={doc} layout={layout}><EditorContent editor={editor} /></Sheet>
-            </div>
-            <aside className="panel">
-              <DocumentPanel doc={doc} fonts={fonts} update={update} />
-              {editor && <ChecksPanel editor={editor} />}
+        <main className={`workspace${leftOpen ? " left-open" : ""}${rightOpen ? " right-open" : ""}`}>
+          {leftOpen && editor && (
+            <aside className="side-panel left" aria-label="Navigation">
+              <PaneHeader title="Navigation" onClose={() => setLeftOpen(false)} />
+              <Tabs label="Navigation" value={leftTab} onChange={setLeftTab}
+                items={[{ id: "outline", label: "Headings" }, { id: "pages", label: `Pages${layout ? ` · ${layout.pages}` : ""}` }]} />
+              <div className="panel-body">
+                {leftTab === "outline" ? <Outline editor={editor} /> : <PagesList editor={editor} layout={layout} doc={doc} current={currentPage} />}
+              </div>
             </aside>
-          </main>
-        </>
+          )}
+          {find && editor && <FindBar editor={editor} replace={find === "replace"} onReplaceToggle={(r) => setFind(r ? "replace" : "find")} onClose={() => setFind(null)} />}
+          <div className="canvas" ref={canvasRef} onScroll={() => { requestAnimationFrame(findPage); setSpellMenu(null); }}
+            onContextMenu={(e) => {
+              const el = (e.target as HTMLElement).closest?.(".misspelt");
+              if (!el) return;
+              e.preventDefault();
+              setSpellMenu({ x: e.clientX, y: e.clientY, syllable: el.textContent ?? "" });
+            }}>
+            <div className="canvas-inner">
+              {ruler && (
+                <div className="ruler-row">
+                  <Ruler widthMm={pageGeometry(doc).widthMm} left={doc.page.marginsMm.left} right={doc.page.marginsMm.right} zoom={zoom}
+                    onChange={(side, mm) => update((d) => { d.page.marginsMm[side] = mm; return d; })} />
+                </div>
+              )}
+              <Sheet doc={doc} layout={layout} zoom={zoom} guides={guides}><EditorContent editor={editor} /></Sheet>
+            </div>
+          </div>
+          {rightOpen && editor && (
+            <aside className="side-panel right" aria-label="Properties">
+              <PaneHeader title="Properties" onClose={() => setRightOpen(false)} />
+              <Tabs label="Properties" value={rightTab} onChange={setRightTab}
+                items={[{ id: "format", label: "Format" }, { id: "page", label: "Page" }, { id: "check", label: <>Check{findings}</> }, { id: "history", label: "History" }]} />
+              <div className="panel-body">
+                {rightTab === "format" && <FormatPanel doc={doc} fonts={fonts} update={update} />}
+                {rightTab === "page" && <PagePanel doc={doc} update={update} guides={guides} setGuides={setGuides} />}
+                {rightTab === "check" && <><SpellingPanel editor={editor} docLang={doc.metadata.language} enabled={spellOn} setEnabled={setSpellOn} /><ChecksPanel editor={editor} /></>}
+                {rightTab === "history" && (
+                  <HistoryPanel history={history} saved={!!path && !dirty}
+                    onCompare={(v) => setCompare({ other: v.document, label: `the version from ${new Date(v.savedAt).toLocaleString()}`, merge: false, base: v.document })}
+                    onLabel={(id, label) => { setHistory((h) => h.map((x) => (x.id === id ? { ...x, label: label || undefined } : x))); setDirty(true); }} />
+                )}
+              </div>
+            </aside>
+          )}
+        </main>
       )}
 
       <footer className="statusbar">
-        <span>{path ?? "Not saved yet"}{dirty ? " — edited" : ""}</span>
-        {editor && mode === "write" && <Counts editor={editor} />}
-        {normalized.length > 0 && (
-          <span title={normalized.map((c) => `${c.beforeHex} → ${c.afterHex}`).join("\n")}>
-            {normalized.length} sequence(s) stored in canonical Unicode form (same text, canonical code-point order)
-          </span>
-        )}
-        <span className="status-msg">{busy ? "Rendering…" : status}</span>
+        <div className="status-left">
+          {mode === "write" && layout && <span>Page {Math.min(currentPage, layout.pages)} of {layout.pages}</span>}
+          {editor && mode === "write" && <Counts editor={editor} />}
+          {mode === "pecha" && pechaStats && <span>{pechaStats}</span>}
+          {mode !== "lab" && <span>{langLabel}</span>}
+          {normalized.length > 0 && (
+            <span title={normalized.map((c) => `${c.beforeHex} → ${c.afterHex}`).join("\n")}>
+              {normalized.length} sequence(s) stored in canonical Unicode order (same text)
+            </span>
+          )}
+          <span className="status-msg" title={path ?? undefined}>{busy ? "Rendering…" : status}</span>
+        </div>
+        <div className="status-right">
+          <div className="status-views" role="group" aria-label="Views">
+            <button type="button" aria-pressed={mode === "write"} title={tip("Write", "Mod+1")} aria-label="Write" onClick={() => setMode("write")}><PenLine size={14} strokeWidth={1.75} /></button>
+            <button type="button" aria-pressed={mode === "pecha"} title={tip("Pecha", "Mod+2")} aria-label="Pecha" onClick={() => setMode("pecha")}><ScrollText size={14} strokeWidth={1.75} /></button>
+            <button type="button" aria-pressed={mode === "lab"} title={tip("Typography Lab", "Mod+3")} aria-label="Typography Lab" onClick={() => setMode("lab")}><FlaskConical size={14} strokeWidth={1.75} /></button>
+          </div>
+          {mode !== "lab" && (
+            <div className="status-zoom">
+              <button type="button" title={tip("Zoom out", "Mod+-")} aria-label="Zoom out" onClick={() => zoomBy("out")}><Minus size={13} strokeWidth={2} /></button>
+              <input type="range" min={25} max={200} step={5} value={zoomPct} aria-label="Zoom" onChange={(e) => setZoomPct(Number(e.target.value))} />
+              <button type="button" title={tip("Zoom in", "Mod+=")} aria-label="Zoom in" onClick={() => zoomBy("in")}><Plus size={13} strokeWidth={2} /></button>
+              <button type="button" className="zoom-pct" title={tip("Fit to width", "Mod+9")} onClick={() => zoomBy("fit")}>{zoomPct}%</button>
+            </div>
+          )}
+        </div>
       </footer>
 
+      {spellMenu && (
+        <div className="rb-menu spell-menu" role="menu" style={{ left: spellMenu.x, top: spellMenu.y }} onMouseLeave={() => setSpellMenu(null)}>
+          <div className="spell-menu-head" lang="bo">{spellMenu.syllable}</div>
+          <button type="button" role="menuitem" onClick={() => { addToDictionary(spellMenu.syllable); setSpellMenu(null); }}><span className="rb-check" /><span className="rb-menu-label">Add to dictionary</span></button>
+          <button type="button" role="menuitem" onClick={() => { setRightOpen(true); setRightTab("check"); setSpellMenu(null); }}><span className="rb-check" /><span className="rb-menu-label">Show all unusual syllables</span></button>
+        </div>
+      )}
+      {importPending && (
+        <ImportDialog pending={importPending} onClose={() => setImportPending(null)}
+          onImport={(d, note) => { setImportPending(null); load(d, null); setDirty(true); setStatus(`${note}: ${d.metadata.title}`); }} />
+      )}
+      {compare && (
+        <CompareModal current={snapshot()} other={compare.other} otherLabel={compare.label} merge={compare.merge}
+          onClose={() => setCompare(null)}
+          onApply={(body) => {
+            const c = compare;
+            setCompare(null);
+            if (body) { replaceBody(body); setStatus(`Applied changes from ${c.label}`); }
+            else { const v = history.find((x) => x.document === c.base); if (v) restoreVersion(v); }
+          }} />
+      )}
       {preview && <PreviewModal outcome={preview} onClose={() => setPreview(null)} />}
     </div>
   );
 }
 
-function Sheet({ doc, layout, children }: { doc: ChoekayDocument; layout: PaginationResult | null; children: React.ReactNode }) {
+function Sheet({ doc, layout, zoom, guides, children }: { doc: ChoekayDocument; layout: PaginationResult | null; zoom: number; guides: boolean; children: React.ReactNode }) {
   const g = pageGeometry(doc);
   const m = g.margins;
   // The last page is padded to full height; earlier pages end at their page gaps.
   const lastFill = layout ? Math.max(0, layout.contentHeightPx - (layout.usedPx[layout.usedPx.length - 1] ?? 0)) : 0;
   return (
-    <div className="sheet" lang={doc.metadata.language}
+    <div className={`sheet${guides ? " guides" : ""}`} lang={doc.metadata.language}
       style={{
+        zoom,
         width: `${g.widthMm}mm`, minHeight: `${g.heightMm}mm`,
         padding: `${m.top}mm ${m.right}mm calc(${m.bottom}mm + ${lastFill}px) ${m.left}mm`,
         fontSize: `${doc.styles.sizePt}pt`, lineHeight: doc.styles.lineHeight,
         ["--ml" as string]: `${m.left}mm`, ["--mr" as string]: `${m.right}mm`,
+        ["--sheet-mt" as string]: `${m.top}mm`, ["--sheet-mb" as string]: `${m.bottom}mm`,
       }}>
       {children}
-      {layout && <div className="page-count">{layout.pages} page{layout.pages === 1 ? "" : "s"}</div>}
     </div>
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
-  const s = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      block: e.isActive("heading", { level: 1 }) ? "h1" : e.isActive("heading", { level: 2 }) ? "h2" : e.isActive("heading", { level: 3 }) ? "h3"
-        : e.isActive("verse") ? "verse" : e.isActive("mantra") ? "mantra" : e.isActive("colophon") ? "colophon" : "paragraph",
-      bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"), strike: e.isActive("strike"),
-      align: (["left", "center", "right", "justify"] as const).find((a) => e.isActive({ textAlign: a })) ?? "left",
-      lang: (e.state.selection.$from.node(1)?.attrs.lang as string | null) ?? "",
-      canUndo: e.can().undo(), canRedo: e.can().redo(),
-    }),
-  });
-  /**
-   * Change the style of the top-level block at the cursor. Verse needs its
-   * own handling because its text lives in verse lines: lines become separate
-   * blocks when leaving verse, and blocks become lines when entering it.
-   */
-  const setBlock = (v: string) => {
-    editor.chain().focus().command(({ tr, state }) => {
-      const { $from } = state.selection;
-      const node = $from.node(1);
-      const pos = $from.before(1);
-      if (!node) return false;
-      const S = state.schema.nodes;
-      const contents = node.type.name === "verse" ? Array.from({ length: node.childCount }, (_, i) => node.child(i).content) : [node.content];
-      const attrs = { lang: node.attrs.lang ?? null };
-      let replacement;
-      if (v === "verse") replacement = [S.verse!.create(attrs, contents.map((c) => S.verseLine!.create(null, c)))];
-      else if (v.startsWith("h")) replacement = contents.map((c) => S.heading!.create({ ...attrs, level: Number(v[1]) }, c));
-      else replacement = contents.map((c) => S[v]!.create(attrs, c));
-      tr.replaceWith(pos, pos + node.nodeSize, replacement);
-      return true;
-    }).run();
-  };
-  const setLang = (tag: string) => {
-    const { $from } = editor.state.selection;
-    const pos = $from.before(1);
-    editor.chain().focus().command(({ tr }) => { tr.setNodeAttribute(pos, "lang", tag || null); return true; }).run();
-  };
+function PaneHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="toolbar" role="toolbar">
-      <select value={s.block} onChange={(e) => setBlock(e.target.value)} aria-label="Block style">
-        <option value="paragraph">Paragraph</option>
-        <option value="h1">Title</option>
-        <option value="h2">Chapter heading</option>
-        <option value="h3">Section heading</option>
-        <option value="verse">Verse</option>
-        <option value="mantra">Mantra</option>
-        <option value="colophon">Colophon</option>
-      </select>
-      <span className="sep" />
-      <button aria-pressed={s.bold} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold (⌘B)"><b>B</b></button>
-      <button aria-pressed={s.italic} onClick={() => editor.chain().focus().toggleItalic().run()} title="Italic (⌘I)"><i>I</i></button>
-      <button aria-pressed={s.underline} onClick={() => editor.chain().focus().toggleUnderline().run()} title="Underline (⌘U)"><u>U</u></button>
-      <button aria-pressed={s.strike} onClick={() => editor.chain().focus().toggleStrike().run()} title="Strikethrough"><s>S</s></button>
-      <span className="sep" />
-      {(["left", "center", "right", "justify"] as const).map((a) => (
-        <button key={a} aria-pressed={s.align === a} onClick={() => editor.chain().focus().setTextAlign(a).run()} title={`Align ${a}`}>
-          {{ left: "⇤", center: "↔", right: "⇥", justify: "☰" }[a]}
-        </button>
-      ))}
-      <span className="sep" />
-      <select value={s.lang} onChange={(e) => setLang(e.target.value)} aria-label="Language of this block" title="Language of this block">
-        <option value="">Document language</option>
-        {LANGUAGES.map((l) => <option key={l.tag} value={l.tag}>{l.label}</option>)}
-      </select>
-      <span className="sep" />
-      <button onClick={() => editor.chain().focus().insertPageBreak().run()} title="Page break (⌘↵)">Page break</button>
-      <span className="sep" />
-      <button disabled={!s.canUndo} onClick={() => editor.chain().focus().undo().run()} title="Undo (⌘Z)">↶</button>
-      <button disabled={!s.canRedo} onClick={() => editor.chain().focus().redo().run()} title="Redo (⇧⌘Z)">↷</button>
+    <div className="pane-header">
+      <span>{title}</span>
+      <button type="button" className="pane-close" aria-label={`Close ${title}`} title="Close" onClick={onClose}><X size={14} strokeWidth={2} /></button>
     </div>
   );
 }
 
-function Outline({ editor }: { editor: Editor }) {
-  const items = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      const out: { pos: number; level: number; text: string }[] = [];
-      e.state.doc.forEach((n, pos) => {
-        if (n.type.name === "heading") out.push({ pos, level: n.attrs.level as number, text: n.textContent });
-      });
-      return out;
-    },
-    equalityFn: (a, b) => JSON.stringify(a) === JSON.stringify(b),
-  });
+function QuickUndo({ editor, enabled }: { editor: Editor; enabled: boolean }) {
+  const s = useEditorState({ editor, selector: ({ editor: e }) => ({ undo: e.can().undo(), redo: e.can().redo() }) });
   return (
-    <nav className="outline" aria-label="Document outline">
-      <h3>Outline</h3>
-      {items.length === 0 && <p className="muted">Headings appear here.</p>}
-      {items.map((h) => (
-        <button key={h.pos} className={`lvl${h.level}`} onClick={() => {
-          editor.chain().focus().setTextSelection(h.pos + 1).scrollIntoView().run();
-        }}>{h.text || "(empty heading)"}</button>
-      ))}
-    </nav>
+    <>
+      <button type="button" className="qat-btn" title={tip("Undo", "Mod+Z")} aria-label="Undo" disabled={!enabled || !s.undo} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={16} strokeWidth={1.75} /></button>
+      <button type="button" className="qat-btn" title={tip("Redo", "Mod+Shift+Z")} aria-label="Redo" disabled={!enabled || !s.redo} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={16} strokeWidth={1.75} /></button>
+    </>
   );
 }
 
-function DocumentPanel({ doc, fonts, update }: { doc: ChoekayDocument; fonts: BundledFont[]; update: (f: (d: ChoekayDocument) => ChoekayDocument) => void }) {
-  const tib = fonts.filter((f) => f.scripts.includes("Tibt"));
-  const lat = fonts.filter((f) => f.scripts.includes("Latn"));
-  const { page, styles } = doc;
-  const setFont = (script: string, id: string) => update((d) => {
-    const f = fonts.find((x) => x.id === id)!;
-    d.styles.fonts[script] = { family: f.family, id: f.id };
-    return d;
-  });
-  return (
-    <section>
-      <h3>Document</h3>
-      <label>Language
-        <select value={doc.metadata.language} onChange={(e) => update((d) => ({ ...d, metadata: { ...d.metadata, language: e.target.value } }))}>
-          {LANGUAGES.map((l) => <option key={l.tag} value={l.tag}>{l.label}</option>)}
-        </select>
-      </label>
-      <label>Dzongkha / Tibetan font
-        <select value={styles.fonts.Tibt?.id ?? ""} onChange={(e) => setFont("Tibt", e.target.value)}>
-          {tib.map((f) => <option key={f.id} value={f.id}>{f.family}</option>)}
-        </select>
-      </label>
-      <label>Latin / IAST font
-        <select value={styles.fonts.Latn?.id ?? ""} onChange={(e) => setFont("Latn", e.target.value)}>
-          {lat.map((f) => <option key={f.id} value={f.id}>{f.family}</option>)}
-        </select>
-      </label>
-      <div className="row2">
-        <label>Size (pt)<input type="number" min={6} max={72} step={0.5} value={styles.sizePt}
-          onChange={(e) => update((d) => { d.styles.sizePt = Number(e.target.value) || d.styles.sizePt; return d; })} /></label>
-        <label>Line height<input type="number" min={1} max={4} step={0.05} value={styles.lineHeight}
-          onChange={(e) => update((d) => { d.styles.lineHeight = Number(e.target.value) || d.styles.lineHeight; return d; })} /></label>
-      </div>
-      <h3>Page</h3>
-      <div className="row2">
-        <label>Size
-          <select value={page.size.name} onChange={(e) => update((d) => { d.page.size = PAGE_SIZES[e.target.value]!; return d; })}>
-            {Object.keys(PAGE_SIZES).map((k) => <option key={k}>{k}</option>)}
-          </select>
-        </label>
-        <label>Orientation
-          <select value={page.orientation} onChange={(e) => update((d) => { d.page.orientation = e.target.value as "portrait" | "landscape"; return d; })}>
-            <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
-          </select>
-        </label>
-      </div>
-      <div className="row4">
-        {(["top", "right", "bottom", "left"] as const).map((side) => (
-          <label key={side}>{side} mm<input type="number" min={0} max={80} value={page.marginsMm[side]}
-            onChange={(e) => update((d) => { d.page.marginsMm[side] = Number(e.target.value); return d; })} /></label>
-        ))}
-      </div>
-      <label>Page numbers
-        <select value={page.numbering.style} onChange={(e) => update((d) => { d.page.numbering.style = e.target.value as "none" | "arabic" | "tibetan"; return d; })}>
-          <option value="tibetan">Tibetan digits ༡ ༢ ༣</option>
-          <option value="arabic">Arabic digits 1 2 3</option>
-          <option value="none">None</option>
-        </select>
-      </label>
-    </section>
-  );
-}
-
-function ChecksPanel({ editor }: { editor: Editor }) {
-  const findings = useEditorState({
-    editor,
-    selector: ({ editor: e }) => checkDocument(e.state.doc),
-    equalityFn: (a, b) => !!b && a.length === b.length && a.every((f, i) => f.from === b[i]!.from && f.code === b[i]!.code),
-  });
-  return (
-    <section>
-      <h3>Text check {findings.length > 0 && <span className="badge">{findings.length}</span>}</h3>
-      <p className="muted small">Finds sequences fonts cannot render correctly. Nothing is changed automatically.</p>
-      {findings.length === 0 && <p className="muted">No problems found.</p>}
-      <ul className="findings">
-        {findings.slice(0, 100).map((f, i) => (
-          <li key={i} className={f.severity}>
-            <button onClick={() => editor.chain().focus().setTextSelection({ from: f.from, to: f.to }).scrollIntoView().run()}>
-              <span className="glyph" lang="bo">{f.text.trim() ? f.text : "␣"}</span>
-              <span className="hex">{f.hex}</span>
-              <span className="msg">{f.message}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+function FindingsBadge({ editor }: { editor: Editor }) {
+  const n = useFindings(editor).length;
+  return n > 0 ? <span className="badge" aria-label={`${n} problems`}>{n}</span> : null;
 }
 
 function Counts({ editor }: { editor: Editor }) {
@@ -524,23 +632,29 @@ function UpdateBanner({ saveFirst }: { saveFirst: () => Promise<boolean> }) {
     api.onUpdate((s) => { setU(s); setHidden(false); });
   }, []);
   if (!u || hidden || u.kind === "idle") return null;
-  const dismiss = <button className="ghost" onClick={() => setHidden(true)}>Later</button>;
+  const close = (label: string) => (
+    <button type="button" className="notice-close" aria-label={label} title={label} onClick={() => setHidden(true)}><X size={15} aria-hidden /></button>
+  );
   return (
-    <div className="banner update-banner" role="status">
-      {u.kind === "checking" && <>Checking for updates…</>}
-      {u.kind === "latest" && <>Choekay {u.current} is the latest version. <button className="ghost" onClick={() => setHidden(true)}>OK</button></>}
+    <div className={`notice${u.kind === "error" ? " error" : ""}`} role="status">
+      <RefreshCw size={15} strokeWidth={1.75} aria-hidden className={u.kind === "checking" || u.kind === "downloading" ? "spin" : undefined} />
+      {u.kind === "checking" && <span>Checking for updates…</span>}
+      {u.kind === "latest" && <><span>Choekay {u.current} is the latest version.</span>{close("Close")}</>}
       {u.kind === "available" && <>
-        <strong>Choekay {u.version} is available</strong> (you have {u.current}).
-        <button className="primary" onClick={() => api.downloadUpdate()}>{u.canInstall ? "Download update" : "Download from GitHub"}</button>
-        {dismiss}
+        <span><strong>Choekay {u.version} is available.</strong> You have {u.current}.</span>
+        <button type="button" className="btn primary small" onClick={() => api.downloadUpdate()}>{u.canInstall ? "Download update" : "Download from GitHub"}</button>
+        {close("Later")}
       </>}
-      {u.kind === "downloading" && <>Downloading Choekay {u.version}… {u.percent}%</>}
+      {u.kind === "downloading" && <>
+        <span>Downloading Choekay {u.version}… {u.percent}%</span>
+        <span className="progress" aria-hidden><span style={{ width: `${u.percent}%` }} /></span>
+      </>}
       {u.kind === "ready" && <>
-        <strong>Choekay {u.version} is ready to install.</strong> Choekay will close, update and open again.
-        <button className="primary" onClick={async () => { if (await saveFirst()) api.installUpdate(); }}>Restart and update</button>
-        <button className="ghost" onClick={() => setHidden(true)}>When I quit</button>
+        <span><strong>Choekay {u.version} is ready to install.</strong> Choekay will close, update and open again.</span>
+        <button type="button" className="btn primary small" onClick={async () => { if (await saveFirst()) api.installUpdate(); }}>Restart and update</button>
+        <button type="button" className="btn small" onClick={() => setHidden(true)}>When I quit</button>
       </>}
-      {u.kind === "error" && <>Update failed: {u.message} {dismiss}</>}
+      {u.kind === "error" && <><span>Update failed: {u.message}</span>{close("Close")}</>}
     </div>
   );
 }

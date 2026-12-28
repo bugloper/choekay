@@ -48,17 +48,59 @@ export interface PechaLayout {
   lineSpacing: number;
   body: { lines: number };
   opening: { lines: number; sideBoxMm: number };
-  title: { enabled: boolean; text: string; lines: number };
+  /** framed: a border around the title text (default true). */
+  title: { enabled: boolean; text: string; lines: number; framed?: boolean };
   marginLabel: {
     /** Short title written in the left box of front sides. */
     text: string;
     numbering: "digits" | "words" | "none";
     direction: "bottom-to-top" | "top-to-bottom";
+    /** "box": in the first box column (default). "margin": between the outer frame and the frame. */
+    position?: "box" | "margin";
   };
   print: {
     /** Rotate back sides 180° for printers/flip edges that need it (test-print first). */
     rotateBackSides: boolean;
   };
+  /**
+   * The columns of each kind of side, left to right. Without an entry the side
+   * has a box of frame.sideBoxMm (opening: opening.sideBoxMm) on each side of
+   * one text column. The text flows through the text columns in order.
+   */
+  columns?: { title?: PechaColumn[]; opening?: PechaColumn[]; body?: PechaColumn[] };
+  /** Sides with columns of their own (e.g. illustrated sides), keyed by side number: 1 is the first side. */
+  sideColumns?: Record<string, PechaColumn[]>;
+  /** A second frame around the frame; the margin label can sit in the space between them. */
+  outerFrame?: { style: "single" | "double"; gapMm: number };
+}
+
+/**
+ * One column of a pecha side. Boxes and images have a fixed width; text
+ * columns share the remaining width (or have a fixed width when given).
+ */
+export type PechaColumn =
+  | { type: "box"; widthMm: number }
+  | { type: "text"; widthMm?: number }
+  | { type: "image"; widthMm: number; /** Package path, "assets/…". */ asset: string; caption?: string };
+
+export type PechaSideKind = "title" | "opening" | "body";
+
+/** The columns of a side kind, with the default for layouts that do not set them. */
+export function pechaColumns(layout: PechaLayout, kind: PechaSideKind): PechaColumn[] {
+  const own = layout.columns?.[kind];
+  if (own) return own;
+  const box = kind === "opening" ? layout.opening.sideBoxMm : layout.frame.sideBoxMm;
+  return [{ type: "box", widthMm: box }, { type: "text" }, { type: "box", widthMm: box }];
+}
+
+/** Package paths of the images a document uses. */
+export function referencedAssets(doc: ChoekayDocument): Set<string> {
+  const out = new Set<string>();
+  const p = doc.pecha;
+  if (!p) return out;
+  const lists = [...Object.values(p.columns ?? {}), ...Object.values(p.sideColumns ?? {})];
+  for (const list of lists) for (const c of list ?? []) if (c.type === "image") out.add(c.asset);
+  return out;
 }
 
 export function defaultPechaLayout(title = ""): PechaLayout {

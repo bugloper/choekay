@@ -12,6 +12,7 @@ The format exists so a text stays readable in fifty years without this software.
 | `manifest.json` | `{ mimeType, formatVersion, writer, files: [{ path, sha256, bytes }] }`. Readers verify every digest and refuse damaged files. |
 | `document.json` | The document (below). |
 | `assets/…` | Binary parts (images). Paths must start with `assets/` and contain no `..`. |
+| `history/<id>.json` | Optional. An earlier saved version: `{ "id": "<uuid>", "savedAt": "<ISO 8601>", "label"?: string, "document": <document as in document.json> }`. Listed in the manifest like every other part. Readers that do not use history ignore these entries. |
 
 ## Document
 
