@@ -40,7 +40,9 @@ function lcs<T>(a: T[], b: T[], eq: (x: T, y: T) => boolean): [number, number][]
 
 /** Word/syllable-level differences of two texts. */
 export function textDiff(a: string, b: string): DiffPart[] {
-  const tok = (s: string) => s.match(/[^\s\u0F0B\u0F0D]+|[\s\u0F0B\u0F0D]+/gu) ?? [];
+  // A syllable keeps its tsheg or shad: matching on bare tshegs would
+  // interleave unrelated syllables in the display.
+  const tok = (s: string) => s.match(/[^\s\u0F0B-\u0F14]+[\u0F0B-\u0F14]*|\s+|[\u0F0B-\u0F14]+/gu) ?? [];
   const ta = tok(a);
   const tb = tok(b);
   if (ta.length * tb.length > 4_000_000) return [{ kind: "removed", text: a }, { kind: "added", text: b }];

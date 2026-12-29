@@ -146,6 +146,8 @@ export function App() {
     setNormalized([]);
     // Loading is not an edit: keep it out of the undo history, or undo would empty the document.
     editor?.chain().setMeta("addToHistory", false).setContent(fromChoekay(d), { emitUpdate: false }).run();
+    // A newly opened document starts at its first page, not at the previous document's scroll position.
+    canvasRef.current?.scrollTo(0, 0);
   }, [editor]);
   loadRef.current = load;
 

@@ -174,7 +174,11 @@ test("history round-trips; diff matches blocks by id and merges chosen changes",
   const d = diffDocuments(a, b);
   expect(d.map((c) => c.kind)).toEqual(["changed", "same", "removed", "added"]);
   const changed = d[0] as { parts: { kind: string; text: string }[] };
-  expect(changed.parts.filter((x) => x.kind !== "same").map((x) => [x.kind, x.text])).toEqual([["added", "་ཕུན་སུམ་ཚོགས"]]);
+  expect(changed.parts.filter((x) => x.kind !== "same").map((x) => [x.kind, x.text])).toEqual([["removed", "ལེགས།"], ["added", "ལེགས་ཕུན་སུམ་ཚོགས།"]]);
+  // A replaced phrase reads as one removal and one addition, not interleaved syllables.
+  const { textDiff } = await import("./index");
+  expect(textDiff("སྦྱིན་སོགས་བསོད་ནམས་ཀྱིས། །", "སྦྱིན་སོགས་དགེ་བ་ཡིས། །").filter((x) => x.kind !== "same").map((x) => [x.kind, x.text]))
+    .toEqual([["removed", "བསོད་ནམས་ཀྱིས།"], ["added", "དགེ་བ་ཡིས།"]]);
   // Take the edit to block 1 and the new block, keep the deleted block.
   const merged = applyChanges(d, [true, false, true]);
   expect(merged.map((x) => (x as { content: { text: string }[] }).content[0]!.text)).toEqual(["བཀྲ་ཤིས་བདེ་ལེགས་ཕུན་སུམ་ཚོགས།", "སྐྱབས་སུ་མཆི།", "delete me", "new block"]);
