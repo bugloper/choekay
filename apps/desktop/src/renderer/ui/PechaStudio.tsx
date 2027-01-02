@@ -22,6 +22,8 @@ type Props = {
   snapshot: () => ChoekayDocument;
   resolveFont: (ref: FontRef) => FontSource[];
   setPecha: (p: PechaLayout | undefined) => void;
+  /** Undo or redo the latest change in Pecha view, layout or text; says which it was. */
+  undoRedo: (undo: boolean) => "layout" | "text" | null;
   /** The Write editor: pecha edits go into its document. */
   editor: Editor | null;
   settingsOpen: boolean;
@@ -42,7 +44,7 @@ type Props = {
 /** The side last clicked in the preview. */
 type SelectedSide = { n: number; kind: PechaSideKind; folio: number; front: boolean };
 
-export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, settingsOpen, onCloseSettings, zoom, onEffectiveZoom, onStats, images, addImage, storeImage }: Props) {
+export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, settingsOpen, onCloseSettings, zoom, onEffectiveZoom, onStats, images, addImage, storeImage, undoRedo }: Props) {
   const p = doc.pecha;
   const [selected, setSelected] = useState<SelectedSide | null>(null);
   useEffect(() => { if (!p) onStats(""); }, [p, onStats]);
@@ -81,7 +83,7 @@ export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, sett
         </aside>
       )}
       <PechaPreview doc={doc} editor={editor} snapshot={snapshot} layout={p} resolveFont={resolveFont} zoom={zoom} onEffectiveZoom={onEffectiveZoom} onStats={onStats}
-        images={images} selected={selected?.n ?? null} onSelect={setSelected} setLayout={set} storeImage={storeImage} />
+        images={images} selected={selected?.n ?? null} onSelect={setSelected} setLayout={set} storeImage={storeImage} undoRedo={undoRedo} />
     </main>
   );
 }
@@ -384,11 +386,12 @@ const EDIT_CSS = `
  * at full size and scaled down. The sides are editable; each edit goes into
  * the editor document (see pecha-edit.ts) and the text is laid out again.
  */
-function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffectiveZoom, onStats, images, selected, onSelect, setLayout, storeImage }: {
+function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffectiveZoom, onStats, images, selected, onSelect, setLayout, storeImage, undoRedo }: {
   doc: ChoekayDocument; editor: Editor | null; snapshot: () => ChoekayDocument; layout: PechaLayout; resolveFont: (ref: FontRef) => FontSource[];
   zoom: Zoom; onEffectiveZoom: (z: number) => void; onStats: (s: string) => void;
   images: Record<string, string>; selected: number | null; onSelect: (s: SelectedSide) => void;
   setLayout: (f: (l: PechaLayout) => void) => void; storeImage: (ext: string, bytes: Uint8Array) => Promise<string>;
+  undoRedo: (undo: boolean) => "layout" | "text" | null;
 }) {
   const [note, setNote] = useState<string | null>(null);
   const [empty, setEmpty] = useState(false);
@@ -407,8 +410,8 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
   useEffect(() => onStats(result ? `${result.folios} folio${result.folios === 1 ? "" : "s"} · ${result.pages} sides` : "Laying out…"), [result, onStats]);
   const [height, setHeight] = useState(0);
   const leafPx = (layout.leaf.widthMm / 25.4) * 96;
-  const live = useRef({ snapshot, layout, editor, images, selected, onSelect, setLayout, storeImage });
-  live.current = { snapshot, layout, editor, images, selected, onSelect, setLayout, storeImage };
+  const live = useRef({ snapshot, layout, editor, images, selected, onSelect, setLayout, storeImage, undoRedo });
+  live.current = { snapshot, layout, editor, images, selected, onSelect, setLayout, storeImage, undoRedo };
   const markSelected = (fd: Document | null | undefined) => {
     for (const el of Array.from(fd?.querySelectorAll<HTMLElement>("#pecha-sides .side") ?? [])) el.classList.toggle("selected", el.dataset.side === String(live.current.selected));
   };
@@ -572,8 +575,8 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
       const ed = live.current.editor;
       if (!ed) return;
       const before = flowText(pechaSegments(ed.state.doc));
-      if (undo) ed.commands.undo();
-      else ed.commands.redo();
+      // A layout change lays the leaves out again by itself.
+      if (live.current.undoRedo(undo) !== "text") return;
       const after = flowText(pechaSegments(ed.state.doc));
       const ch = flowDiff(before, after, 0);
       now(ch ? ch.from + ch.text.length : caretOffset(fd));

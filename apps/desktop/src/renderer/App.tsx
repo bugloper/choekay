@@ -13,6 +13,8 @@ import { applyLayout, LayoutRunner, Pagination } from "./editor/pagination";
 import { fromChoekay, toChoekay } from "./editor/convert";
 import { Lab } from "./ui/Lab";
 import { PechaStudio } from "./ui/PechaStudio";
+import { LayoutHistory } from "./ui/layout-history";
+import { isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
 import { PreviewModal } from "./ui/PreviewModal";
 import { store, stepZoom, stored, Tabs, tip, type Zoom } from "./ui/chrome";
 import { Ribbon } from "./ui/Ribbon";
@@ -118,6 +120,7 @@ export function App() {
     });
   }, []);
 
+  const layoutHistory = useMemo(() => new LayoutHistory(), []);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -145,7 +148,18 @@ export function App() {
     return d;
   }, [editor]);
 
+  // New text makes undone layout changes impossible to redo (a new branch of history).
+  useEffect(() => {
+    if (!editor) return;
+    const onTr = ({ transaction: tr }: { transaction: import("@tiptap/pm/state").Transaction }) => {
+      if (tr.docChanged && !isHistoryTransaction(tr) && tr.getMeta("addToHistory") !== false) layoutHistory.textEdited();
+    };
+    editor.on("transaction", onTr);
+    return () => { editor.off("transaction", onTr); };
+  }, [editor, layoutHistory]);
+
   const load = useCallback((d: ChoekayDocument, p: string | null, a: Assets = {}, h: Version[] = []) => {
+    layoutHistory.clear();
     setDoc(d);
     setAssets(a);
     setHistory(h);
@@ -319,6 +333,25 @@ export function App() {
     setDoc((d) => f(structuredClone(d)));
     setDirty(true);
   };
+  const applyPecha = (pe: ChoekayDocument["pecha"]) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; });
+  /** A pecha layout change, undoable in Pecha view (see layout-history.ts). */
+  const setPecha = (pe: ChoekayDocument["pecha"]) => {
+    layoutHistory.record(docRef.current.pecha, pe, editor ? undoDepth(editor.state) : 0);
+    applyPecha(pe);
+  };
+  /** Undo or redo in Pecha view: the latest change, whether to the layout or the text. */
+  const pechaUndo = (undo: boolean): "layout" | "text" | null => {
+    if (!editor) return null;
+    const step = undo ? layoutHistory.undo(undoDepth(editor.state)) : layoutHistory.redo(undoDepth(editor.state));
+    if (step) {
+      applyPecha(step.layout);
+      return "layout";
+    }
+    if (!(undo ? undoDepth(editor.state) : redoDepth(editor.state))) return null;
+    if (undo) editor.commands.undo();
+    else editor.commands.redo();
+    return "text";
+  };
 
   // Workspace: panels, zoom, guides (remembered between sessions).
   const [leftOpen, setLeftOpen] = useState(() => stored("leftOpen", window.innerWidth >= 1280));
@@ -442,7 +475,7 @@ export function App() {
         <div className="qat" role="toolbar" aria-label="Quick access">
           <span className="app-mark" lang="bo" aria-hidden>ཆོས</span>
           <button type="button" className="qat-btn" title={tip("Save", "Mod+S")} aria-label="Save" onClick={() => actions.save()}><Save size={16} strokeWidth={1.75} /></button>
-          {editor && <QuickUndo editor={editor} enabled={mode === "write"} />}
+          {editor && <QuickUndo editor={editor} enabled={mode !== "lab"} onStep={mode === "pecha" ? (u) => { pechaUndo(u); } : undefined} />}
         </div>
         <div className="title-center">
           <input className="title-input" value={doc.metadata.title} aria-label="Document title" spellCheck={false}
@@ -479,7 +512,7 @@ export function App() {
         <Lab fonts={fonts} />
       ) : mode === "pecha" ? (
         <PechaStudio doc={doc} editor={editor} snapshot={snapshot} resolveFont={resolveFont} images={images} addImage={addImage} storeImage={storeImage}
-          setPecha={(pe) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; })}
+          setPecha={setPecha} undoRedo={pechaUndo}
           settingsOpen={leftOpen} onCloseSettings={() => setLeftOpen(false)} zoom={pechaZoom} onEffectiveZoom={setPechaEffective} onStats={setPechaStats} />
       ) : (
         <main className={`workspace${leftOpen ? " left-open" : ""}${rightOpen ? " right-open" : ""}`}>
@@ -616,12 +649,15 @@ function PaneHeader({ title, onClose }: { title: string; onClose: () => void }) 
   );
 }
 
-function QuickUndo({ editor, enabled }: { editor: Editor; enabled: boolean }) {
+/** Undo and redo; in Pecha view, onStep also steps through layout changes (so the buttons stay enabled). */
+function QuickUndo({ editor, enabled, onStep }: { editor: Editor; enabled: boolean; onStep?: (undo: boolean) => void }) {
   const s = useEditorState({ editor, selector: ({ editor: e }) => ({ undo: e.can().undo(), redo: e.can().redo() }) });
   return (
     <>
-      <button type="button" className="qat-btn" title={tip("Undo", "Mod+Z")} aria-label="Undo" disabled={!enabled || !s.undo} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={16} strokeWidth={1.75} /></button>
-      <button type="button" className="qat-btn" title={tip("Redo", "Mod+Shift+Z")} aria-label="Redo" disabled={!enabled || !s.redo} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={16} strokeWidth={1.75} /></button>
+      <button type="button" className="qat-btn" title={tip("Undo", "Mod+Z")} aria-label="Undo" disabled={!enabled || (!onStep && !s.undo)}
+        onClick={() => (onStep ? onStep(true) : editor.chain().focus().undo().run())}><Undo2 size={16} strokeWidth={1.75} /></button>
+      <button type="button" className="qat-btn" title={tip("Redo", "Mod+Shift+Z")} aria-label="Redo" disabled={!enabled || (!onStep && !s.redo)}
+        onClick={() => (onStep ? onStep(false) : editor.chain().focus().redo().run())}><Redo2 size={16} strokeWidth={1.75} /></button>
     </>
   );
 }

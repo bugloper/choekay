@@ -262,6 +262,8 @@ export function attachLayoutMouse(fd: Document, ctx: () => MouseContext) {
       tip.hidden = true;
       marker.hidden = true;
       handle?.classList.remove("active");
+      // Keyboard focus to the leaves, so ⌘Z undoes the drag (no caret is placed).
+      fd.defaultView!.focus();
       onUp();
     };
     target0.addEventListener("pointermove", move);
