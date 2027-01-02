@@ -92,6 +92,14 @@ export function App() {
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
+  // A file dropped outside a drop target must not replace the app with the file (Electron's default).
+  useEffect(() => {
+    const stop = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop); };
+  }, []);
+
   useEffect(() => {
     api.fonts().then(setFonts);
     api.recoverable().then(setRecoverable);
@@ -173,14 +181,17 @@ export function App() {
     return out;
   }, [assets]);
   /** Choose an image and add it to the document's assets; returns its package path. */
-  const addImage = useCallback(async () => {
-    const r = await api.pickImage();
-    if (!r) return null;
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", r.bytes as Uint8Array<ArrayBuffer>));
-    const name = `assets/${Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("")}.${r.ext}`;
-    setAssets((a) => ({ ...a, [name]: r.bytes }));
+  /** Store image bytes in the document's assets; returns the package path. */
+  const storeImage = useCallback(async (ext: string, bytes: Uint8Array) => {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>));
+    const name = `assets/${Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("")}.${ext}`;
+    setAssets((a) => ({ ...a, [name]: bytes }));
     return name;
   }, []);
+  const addImage = useCallback(async () => {
+    const r = await api.pickImage();
+    return r ? storeImage(r.ext, r.bytes) : null;
+  }, [storeImage]);
   const printHtml = useCallback((d: ChoekayDocument) => renderDocumentHtml(d, { resolveFont }), [resolveFont]);
 
   // Pagination: lay out the print HTML in a hidden frame after edits settle.
@@ -467,7 +478,7 @@ export function App() {
       {mode === "lab" ? (
         <Lab fonts={fonts} />
       ) : mode === "pecha" ? (
-        <PechaStudio doc={doc} editor={editor} snapshot={snapshot} resolveFont={resolveFont} images={images} addImage={addImage}
+        <PechaStudio doc={doc} editor={editor} snapshot={snapshot} resolveFont={resolveFont} images={images} addImage={addImage} storeImage={storeImage}
           setPecha={(pe) => update((d) => { if (pe) d.pecha = pe; else delete d.pecha; return d; })}
           settingsOpen={leftOpen} onCloseSettings={() => setLeftOpen(false)} zoom={pechaZoom} onEffectiveZoom={setPechaEffective} onStats={setPechaStats} />
       ) : (

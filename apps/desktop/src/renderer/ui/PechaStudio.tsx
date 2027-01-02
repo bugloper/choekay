@@ -6,6 +6,7 @@ import { NUMBER_WORDS_VERIFIED } from "@choekay/text";
 import { justifyTibetan, layoutPecha, pechaFlowHtml, pechaRuntimeConfig, renderPechaHtml, type FontSource, type PechaLayoutResult } from "@choekay/render";
 import type { Editor } from "@tiptap/core";
 import { applyFlowEdit, flowDiff, flowText, pechaSegments } from "../editor/pecha-edit";
+import { attachLayoutMouse, decorateSides, MOUSE_CSS } from "./pecha-mouse";
 
 const MM_PER_PT = 25.4 / 72;
 /** Leaf sizes offered as starting points; nothing here claims a tradition's standard. */
@@ -34,12 +35,14 @@ type Props = {
   images: Record<string, string>;
   /** Choose an image file and add it to the document; returns its package path. */
   addImage: () => Promise<string | null>;
+  /** Add image bytes (e.g. a dropped file) to the document; returns its package path. */
+  storeImage: (ext: string, bytes: Uint8Array) => Promise<string>;
 };
 
 /** The side last clicked in the preview. */
 type SelectedSide = { n: number; kind: PechaSideKind; folio: number; front: boolean };
 
-export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, settingsOpen, onCloseSettings, zoom, onEffectiveZoom, onStats, images, addImage }: Props) {
+export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, settingsOpen, onCloseSettings, zoom, onEffectiveZoom, onStats, images, addImage, storeImage }: Props) {
   const p = doc.pecha;
   const [selected, setSelected] = useState<SelectedSide | null>(null);
   useEffect(() => { if (!p) onStats(""); }, [p, onStats]);
@@ -78,7 +81,7 @@ export function PechaStudio({ doc, editor, snapshot, resolveFont, setPecha, sett
         </aside>
       )}
       <PechaPreview doc={doc} editor={editor} snapshot={snapshot} layout={p} resolveFont={resolveFont} zoom={zoom} onEffectiveZoom={onEffectiveZoom} onStats={onStats}
-        images={images} selected={selected?.n ?? null} onSelect={setSelected} />
+        images={images} selected={selected?.n ?? null} onSelect={setSelected} setLayout={set} storeImage={storeImage} />
     </main>
   );
 }
@@ -136,6 +139,8 @@ function PechaSettings({ p, set, selected, images, addImage }: {
   images: Record<string, string>; addImage: () => Promise<string | null>;
 }) {
   const [kind, setKind] = useState<PechaSideKind>("body");
+  // Clicking or dragging on a side shows the columns of that kind of side.
+  useEffect(() => { if (selected) setKind(selected.kind); }, [selected]);
   const preset = LEAF_PRESETS.find((x) => x.w === p.leaf.widthMm && x.h === p.leaf.heightMm);
   // Approximate text size per side type, from the frame height and line count.
   const gap = p.outerFrame?.gapMm ?? 0;
@@ -166,6 +171,7 @@ function PechaSettings({ p, set, selected, images, addImage }: {
         <ColumnsEditor cols={pechaColumns(p, kind)} needText={kind === "body"} images={images} addImage={addImage}
           onChange={(c) => set((l) => { l.columns = { ...l.columns, [kind]: c }; })} />
         <p className="hint">Left to right. The text flows through the text columns in order; boxes and images keep their width.</p>
+        <p className="hint">On the leaves: drag a column border or a frame edge to resize it, drag a box or image to move it, and drop an image file on a side to add it there.</p>
       </Group>
 
       <Group title={selected ? `Side ${selected.n} (folio ${selected.folio} ${selected.front ? "front" : "back"})` : "Selected side"}>
@@ -378,11 +384,13 @@ const EDIT_CSS = `
  * at full size and scaled down. The sides are editable; each edit goes into
  * the editor document (see pecha-edit.ts) and the text is laid out again.
  */
-function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffectiveZoom, onStats, images, selected, onSelect }: {
+function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffectiveZoom, onStats, images, selected, onSelect, setLayout, storeImage }: {
   doc: ChoekayDocument; editor: Editor | null; snapshot: () => ChoekayDocument; layout: PechaLayout; resolveFont: (ref: FontRef) => FontSource[];
   zoom: Zoom; onEffectiveZoom: (z: number) => void; onStats: (s: string) => void;
   images: Record<string, string>; selected: number | null; onSelect: (s: SelectedSide) => void;
+  setLayout: (f: (l: PechaLayout) => void) => void; storeImage: (ext: string, bytes: Uint8Array) => Promise<string>;
 }) {
+  const [note, setNote] = useState<string | null>(null);
   const [empty, setEmpty] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -392,11 +400,15 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
   const [fit, setFit] = useState(1);
   const scale = zoom === "fit" ? fit : zoom;
   useEffect(() => onEffectiveZoom(Math.round(scale * 100) / 100), [scale, onEffectiveZoom]);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  // Drag handles and labels in the frame keep their size on screen (see pecha-mouse.ts).
+  useEffect(() => { frame.current?.contentDocument?.documentElement.style.setProperty("--inv", String(1 / scale)); }, [scale]);
   useEffect(() => onStats(result ? `${result.folios} folio${result.folios === 1 ? "" : "s"} · ${result.pages} sides` : "Laying out…"), [result, onStats]);
   const [height, setHeight] = useState(0);
   const leafPx = (layout.leaf.widthMm / 25.4) * 96;
-  const live = useRef({ snapshot, layout, editor, images, selected, onSelect });
-  live.current = { snapshot, layout, editor, images, selected, onSelect };
+  const live = useRef({ snapshot, layout, editor, images, selected, onSelect, setLayout, storeImage });
+  live.current = { snapshot, layout, editor, images, selected, onSelect, setLayout, storeImage };
   const markSelected = (fd: Document | null | undefined) => {
     for (const el of Array.from(fd?.querySelectorAll<HTMLElement>("#pecha-sides .side") ?? [])) el.classList.toggle("selected", el.dataset.side === String(live.current.selected));
   };
@@ -424,9 +436,17 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
           await Promise.all(Array.from(fd.fonts, (x) => x.load()));
           if (disposed) return;
           const style = fd.createElement("style");
-          style.textContent = EDIT_CSS;
+          style.textContent = EDIT_CSS + MOUSE_CSS;
+          fd.documentElement.style.setProperty("--inv", String(1 / scaleRef.current));
           fd.head.appendChild(style);
           attachEditing(fd);
+          attachLayoutMouse(fd, () => ({
+            layout: live.current.layout,
+            setLayout: (f) => { setNote(null); live.current.setLayout(f); },
+            storeImage: live.current.storeImage,
+            selectSide,
+            notify: setNote,
+          }));
           relayout(fd, d, null);
           setError(null);
         } catch (e) {
@@ -502,6 +522,7 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
     const sides = fd.getElementById("pecha-sides")!;
     for (const el of Array.from(sides.querySelectorAll<HTMLElement>(".box, .label, .outer, .side.title"))) el.contentEditable = "false";
     markSelected(fd);
+    decorateSides(fd, l);
     // Editing needs the editor text and the laid-out text to match character for character.
     const ok = !!ed && domText(fd) === flowText(pechaSegments(ed.state.doc));
     sides.contentEditable = ok ? "true" : "false";
@@ -511,6 +532,11 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
     setResult(r);
     setEmpty(plainText(d).trim() === "");
     setHeight(fd.documentElement.scrollHeight);
+  }
+
+  function selectSide(el: HTMLElement) {
+    const kind: PechaSideKind = el.classList.contains("title") ? "title" : el.classList.contains("opening") ? "opening" : "body";
+    live.current.onSelect({ n: Number(el.dataset.side), kind, folio: Number(el.dataset.folio), front: el.classList.contains("front") });
   }
 
   function attachEditing(fd: Document) {
@@ -523,9 +549,7 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
         fd.getSelection()?.removeAllRanges();
       }
       const el = target?.closest?.<HTMLElement>(".side");
-      if (!el) return;
-      const kind: PechaSideKind = el.classList.contains("title") ? "title" : el.classList.contains("opening") ? "opening" : "body";
-      live.current.onSelect({ n: Number(el.dataset.side), kind, folio: Number(el.dataset.folio), front: el.classList.contains("front") });
+      if (el) selectSide(el);
     });
     let composing = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -627,8 +651,9 @@ function PechaPreview({ doc, editor, snapshot, layout, resolveFont, zoom, onEffe
 
   return (
     <div className="pecha-preview" ref={wrap}>
-      {(error || editBlocked || (result && result.oversized.length > 0)) && (
+      {(error || note || editBlocked || (result && result.oversized.length > 0)) && (
         <div className="canvas-notices">
+          {note && <p className="notice-inline warn">{note}</p>}
           {error && <p className="notice-inline warn">Layout failed: {error}</p>}
           {result && result.oversized.length > 0 && <p className="notice-inline warn">{result.oversized.join("; ")}</p>}
           {editBlocked && <p className="notice-inline warn">This text can only be edited in Write: its characters could not be matched to the layout.</p>}
